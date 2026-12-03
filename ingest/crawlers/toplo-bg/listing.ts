@@ -15,6 +15,21 @@ function incidentName(info: object, id: string): string {
   return id;
 }
 
+function incidentType(value: unknown): SourceIncident["type"] {
+  switch (value) {
+    case 0:
+      return "accident";
+    case 1:
+      return "repair";
+    case 2:
+      return "disrupted-heat-supply-zone";
+    case 3:
+      return "no-heat-supply-zone";
+    default:
+      throw new Error("Toplo listing contains an unknown incident type");
+  }
+}
+
 function parseIncident(json: string): SourceIncident {
   const info: unknown = JSON.parse(json);
 
@@ -31,15 +46,12 @@ function parseIncident(json: string): SourceIncident {
     throw new Error("Toplo listing contains an incident without a valid identity");
   }
 
-  if (!("Type" in info) || (info.Type !== 0 && info.Type !== 1)) {
-    throw new Error("Toplo listing contains an unknown incident type");
-  }
   return SourceIncidentSchema.parse({
     id: info.ContentItemId,
     accidentId: info.AccidentId,
     name: incidentName(info, info.ContentItemId),
     addresses: Reflect.get(info, "Addresses") ?? "",
-    type: info.Type === 0 ? "accident" : "repair",
+    type: incidentType(Reflect.get(info, "Type")),
     status: Reflect.get(info, "Status"),
     reportedStart: nullableDate(Reflect.get(info, "FromDate")),
     estimatedEnd: nullableDate(Reflect.get(info, "UntilDate")),

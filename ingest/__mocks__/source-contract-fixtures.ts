@@ -1,14 +1,26 @@
 export const pointGeometry = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Point", coordinates: [23.32, 42.7] }, properties: {} }] };
 
-export function toploHtml(ids = ["item-1"], fromDate = "2026-10-04T08:00:00.000Z") {
-  const incidents = ids.map((id) => {
+interface ToploFixtureIncident {
+  id: string;
+  type: number;
+  name: string;
+}
+
+export function toploHtml(
+  entries: (string | ToploFixtureIncident)[] = ["item-1"],
+  fromDate = "2026-10-04T08:00:00.000Z",
+) {
+  const listing = entries.map((entry) => {
+    return typeof entry === "string" ? { id: entry, type: 1, name: "Ремонт" } : entry;
+  });
+  const incidents = listing.map(({ id, type, name }) => {
     const info = {
       AccidentId: id,
       ContentItemId: id,
-      Name: "Ремонт",
+      Name: name,
       Addresses: "ул. Тест",
       GeolocationSerialized: "",
-      Type: 1,
+      Type: type,
       Status: 1,
       FromDate: fromDate,
       UntilDate: null,
@@ -24,7 +36,7 @@ export function toploHtml(ids = ["item-1"], fromDate = "2026-10-04T08:00:00.000Z
     if (geoJsonString) { }
   `;
   }).join("\n");
-  const rows = ids.map((id) => {
+  const rows = listing.map(({ id }) => {
     return `<li class="accident-container" data-accidentId="${id}"></li>`;
   }).join("\n");
 

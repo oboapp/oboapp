@@ -5,7 +5,12 @@ export const SourceIncidentSchema = z.object({
   accidentId: z.string().min(1),
   name: z.string().min(1),
   addresses: z.string(),
-  type: z.enum(["accident", "repair"]),
+  type: z.enum([
+    "accident",
+    "repair",
+    "disrupted-heat-supply-zone",
+    "no-heat-supply-zone",
+  ]),
   status: z.number().int().nonnegative(),
   reportedStart: z.iso.datetime().nullable(),
   estimatedEnd: z.iso.datetime().nullable(),
