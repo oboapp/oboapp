@@ -246,7 +246,7 @@ export class MongoAdapter implements DbClient {
     collection: string,
     id: string,
     tokenField: string,
-    expectedToken: string,
+    expectedToken: string | null,
     data: Record<string, unknown>,
   ): Promise<boolean> {
     validateConditionalUpdate(tokenField, expectedToken, data);
@@ -255,7 +255,9 @@ export class MongoAdapter implements DbClient {
     const result = await this.db.collection(collection).updateOne(
       {
         ...idFilter(id),
-        $expr: { $eq: [`$${tokenField}`, { $literal: expectedToken }] },
+        ...(expectedToken === null
+          ? { [tokenField]: { $exists: false } }
+          : { $expr: { $eq: [`$${tokenField}`, { $literal: expectedToken }] } }),
       },
       { $set: data },
       { collation: { locale: "simple" } },
