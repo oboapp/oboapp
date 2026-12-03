@@ -93,6 +93,8 @@ export default function FilterBox({
   onClearAllFilters,
 }: FilterBoxProps) {
   const panelRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(isOpen);
 
   // Horizontal drag to open/close functionality
   const { isActuallyDragging, dragOffset, handlers } = useDragPanel({
@@ -129,6 +131,24 @@ export default function FilterBox({
     return () => document.removeEventListener("keydown", handleEscape);
   }, [isOpen, onTogglePanel]);
 
+  useEffect(() => {
+    const justClosed = wasOpen.current && !isOpen;
+    wasOpen.current = isOpen;
+
+    if (!justClosed) {
+      return;
+    }
+
+    // Keep focus on controls that remain active when the parent closes the panel.
+    const focusedElement = document.activeElement;
+    if (
+      focusedElement === document.body ||
+      panelRef.current?.contains(focusedElement)
+    ) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+  }, [isOpen]);
+
   return (
     <>
       {/* Backdrop (mobile only) */}
@@ -149,6 +169,7 @@ export default function FilterBox({
         {/* Filter Panel */}
         <div
           ref={panelRef}
+          inert={!isOpen}
           className="relative w-[320px] max-h-[calc(100vh-80px-2rem)] [@media(min-width:1280px)_and_(min-aspect-ratio:4/3)]:max-h-[450px] my-4 bg-white shadow-2xl rounded-r-lg flex flex-col"
         >
           {isOpen && (
@@ -254,6 +275,7 @@ export default function FilterBox({
 
         {/* Handle */}
         <button
+          ref={triggerRef}
           type="button"
           onClick={onTogglePanel}
           {...handlers}
