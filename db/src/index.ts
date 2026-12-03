@@ -16,6 +16,7 @@ import { DualWriteAdapter } from "./dual-write";
 import { MessagesRepository } from "./collections/messages";
 import { SourcesRepository } from "./collections/sources";
 import { SourceSnapshotsRepository } from "./collections/source-snapshots";
+import { SourceRevisionsRepository } from "./collections/source-revisions";
 import { InterestsRepository } from "./collections/interests";
 import { NotificationMatchesRepository } from "./collections/notification-matches";
 import { NotificationSubscriptionsRepository } from "./collections/notification-subscriptions";
@@ -40,6 +41,8 @@ export interface OboDb {
   sources: SourcesRepository;
   /** Observed source listings and counts */
   sourceSnapshots: SourceSnapshotsRepository;
+  /** Accepted source revisions and their processing state */
+  sourceRevisions: SourceRevisionsRepository;
   /** Interests collection */
   interests: InterestsRepository;
   /** Notification matches collection */
@@ -90,6 +93,7 @@ function buildRepositories(client: DbClient): OboDb {
     messages: new MessagesRepository(client),
     sources: new SourcesRepository(client),
     sourceSnapshots: new SourceSnapshotsRepository(client),
+    sourceRevisions: new SourceRevisionsRepository(client),
     interests: new InterestsRepository(client),
     notificationMatches: new NotificationMatchesRepository(client),
     notificationSubscriptions: new NotificationSubscriptionsRepository(client),
