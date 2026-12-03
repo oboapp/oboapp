@@ -3,7 +3,10 @@ import { FILTER_SPLIT_JSON_SCHEMA } from "./filter-split.schema";
 import type { CategorizationResult } from "./categorize.schema";
 import { CATEGORIZE_JSON_SCHEMA } from "./categorize.schema";
 import type { ExtractedLocations } from "./extract-locations.schema";
-import { EXTRACT_LOCATIONS_JSON_SCHEMA } from "./extract-locations.schema";
+import {
+  EXTRACT_LOCATIONS_JSON_SCHEMA,
+  EXTRACT_LOCATIONS_WITHOUT_PARCELS_JSON_SCHEMA,
+} from "./extract-locations.schema";
 import type { SummarizeResult } from "./summarize.schema";
 import { SUMMARIZE_JSON_SCHEMA } from "./summarize.schema";
 import type { IngestErrorRecorder } from "./ingest-errors";
@@ -29,10 +32,19 @@ import {
 } from "./ai-prompts";
 import type { PromptContext } from "./ai-prompts";
 import { callGeminiApi } from "./ai-client";
+import {
+  filterUnsupportedLocationIdentifiers,
+  getLocationIdentifierEvidence,
+} from "./location-identifier-evidence";
 
 // Check if mocking is enabled
 const USE_MOCK = process.env.MOCK_GEMINI_API === "true";
 const mockService = USE_MOCK ? new GeminiMockService() : null;
+
+interface AiStepResponse<T> {
+  schema: object;
+  parse: (text: string, errors?: IngestErrorRecorder) => T | null;
+}
 
 /**
  * Shared helper that handles the common Gemini call pattern:
@@ -48,8 +60,7 @@ async function callAiStep<T>(
     mockLabel: string;
     mockFn: ((text: string) => Promise<T | null>) | null;
     getPrompt: () => string;
-    schema: object;
-    parse: (text: string, errors?: IngestErrorRecorder) => T | null;
+    response: AiStepResponse<T> | ((input: string) => AiStepResponse<T>);
   },
   ingestErrors?: IngestErrorRecorder,
 ): Promise<T | null> {
@@ -81,13 +92,17 @@ async function callAiStep<T>(
   const apiInput = options.sanitize
     ? sanitizeText(processedText)
     : processedText;
+  const response =
+    typeof options.response === "function"
+      ? options.response(apiInput)
+      : options.response;
 
   const responseText = await callGeminiApi(
     {
       model: modelConfig.model!,
       contents: apiInput,
       systemInstruction: options.getPrompt(),
-      responseSchema: options.schema,
+      responseSchema: response.schema,
     },
     ingestErrors,
   );
@@ -96,7 +111,7 @@ async function callAiStep<T>(
     return null;
   }
 
-  return options.parse(responseText, ingestErrors);
+  return response.parse(responseText, ingestErrors);
 }
 
 /**
@@ -118,8 +133,10 @@ export async function filterAndSplit(
       mockLabel: "filter & split",
       mockFn: mockService ? (t) => mockService.filterAndSplit(t) : null,
       getPrompt: () => getFilterSplitPrompt(ctx),
-      schema: FILTER_SPLIT_JSON_SCHEMA,
-      parse: parseFilterSplitResponse,
+      response: {
+        schema: FILTER_SPLIT_JSON_SCHEMA,
+        parse: parseFilterSplitResponse,
+      },
     },
     ingestErrors,
   );
@@ -144,8 +161,10 @@ export async function categorize(
       mockLabel: "categorization",
       mockFn: mockService ? (t) => mockService.categorize(t) : null,
       getPrompt: () => getCategorizePrompt(ctx),
-      schema: CATEGORIZE_JSON_SCHEMA,
-      parse: parseCategorizeResponse,
+      response: {
+        schema: CATEGORIZE_JSON_SCHEMA,
+        parse: parseCategorizeResponse,
+      },
     },
     ingestErrors,
   );
@@ -154,7 +173,7 @@ export async function categorize(
 /**
  * Step 3: Extract Locations
  * Extracts all location data from a single pre-split message:
- * pins, streets, cadastralProperties, busStops, cityWide, withSpecificAddress.
+ * pins, streets, cadastral properties, bus stops, and educational facilities.
  * Input should be a plainText from Step 1.
  */
 export async function extractLocations(
@@ -172,8 +191,27 @@ export async function extractLocations(
       mockLabel: "location extraction",
       mockFn: mockService ? (t) => mockService.extractLocations(t) : null,
       getPrompt: () => getExtractLocationsPrompt(ctx),
-      schema: EXTRACT_LOCATIONS_JSON_SCHEMA,
-      parse: parseExtractLocationsResponse,
+      response: (input) => {
+        const evidence = getLocationIdentifierEvidence(input);
+        return {
+          schema:
+            evidence.parcels.size === 0
+              ? EXTRACT_LOCATIONS_WITHOUT_PARCELS_JSON_SCHEMA
+              : EXTRACT_LOCATIONS_JSON_SCHEMA,
+          parse: (responseText, errors) => {
+            const locations = parseExtractLocationsResponse(responseText, errors);
+            if (!locations) {
+              return null;
+            }
+
+            return filterUnsupportedLocationIdentifiers(
+              locations,
+              evidence,
+              errors,
+            );
+          },
+        };
+      },
     },
     ingestErrors,
   );
@@ -210,8 +248,10 @@ export async function summarize(
       mockLabel: "summarization",
       mockFn: mockService ? (t) => mockService.summarize(t) : null,
       getPrompt: () => getSummarizePrompt(ctx),
-      schema: SUMMARIZE_JSON_SCHEMA,
-      parse: parseSummarizeResponse,
+      response: {
+        schema: SUMMARIZE_JSON_SCHEMA,
+        parse: parseSummarizeResponse,
+      },
     },
     ingestErrors,
   );

@@ -22,3 +22,11 @@ export type ExtractedLocations = z.infer<typeof ExtractedLocationsSchema>;
 
 export const EXTRACT_LOCATIONS_JSON_SCHEMA =
   ExtractedLocationsSchema.toJSONSchema();
+
+export const EXTRACT_LOCATIONS_WITHOUT_PARCELS_JSON_SCHEMA =
+  ExtractedLocationsSchema.extend({
+    cadastralProperties: ExtractedLocationsSchema.shape.cadastralProperties
+      .unwrap()
+      .max(0)
+      .default([]),
+  }).toJSONSchema();

@@ -77,7 +77,7 @@ You must return ONLY a single, valid JSON object. Do not include any explanation
 - Only `cadastralProperties` (work at УПИ with no street impact)
 - **BOTH `cadastralProperties` AND `streets`** (work at УПИ that causes street restrictions) ← **MOST COMMON**
 
-If you see "ПИ с идентификатор XXXXX.XXXX.XXXX" in the message, you MUST populate the `cadastralProperties` array, regardless of what else you extract.
+If the message provides a complete numeric parcel identifier for the work site, include it in `cadastralProperties` regardless of what else you extract.
 
 # Field Definitions
 
@@ -110,11 +110,9 @@ An array of `{ type, number }` objects identifying schools and kindergartens men
 - School types: СУ (secondary), ОУ (primary), НУ (elementary), ППМГ (math/science), НГ, ПГ → use `"school"`
 - Kindergarten types: ДГ, ЦДГ, детска градина → use `"kindergarten"`
 - Extract only when the facility is an **affected location** (e.g., water shutoff nearby, road work outside, classroom disruption) — not when it appears as a generic landmark
-- **CRITICAL — only extract when a clear numeric identifier is present.** Examples of what to extract: "93 СУ", "ДГ №45", "133-та детска градина". Do NOT extract abbreviations that appear without a leading number, such as:
-  - ВУ (higher education institutions — not schools or kindergartens)
-  - ПМГ, МГ, ЕГ, СГ (specialized secondary school abbreviations without a number)
-  - Any school-type abbreviation that appears alone, e.g. "пред СУ" or "до ПГ" with no number
-- If no numbered school or kindergarten is mentioned, return an empty array
+- Copy the exact digits from a reference that identifies the facility by number. An ordinal such as "6. ОУ" and a number marker such as "ДГ №45" both qualify.
+- Counts such as "87 училища" and "7 детски градини" describe a group. Use an empty array when the message only gives counts.
+- Treat references to a university, such as СУ „Св. Климент Охридски“, as ordinary text. Extract educational facilities only when the text gives the number of a specific school or kindergarten that is affected.
 
 ## `pins` (array of objects)
 
@@ -159,17 +157,14 @@ An array of objects representing Bulgarian **УПИ (Урегулиран поз
 
 - **Purpose**: Extract cadastral property references that identify the precise location where construction or work is taking place.
 - **CRITICAL RULE**: Cadastral properties represent the **work site location**. Streets/pins represent the **traffic disruptions** caused by that work. **ALWAYS extract BOTH when present** - they are complementary, not alternatives.
-- **WHEN TO EXTRACT**:
-  - The message mentions "обект в УПИ", "строеж в УПИ", or similar phrases
-  - A full cadastral identifier (ПИ с идентификатор XXXXX.XXXX.XXXX) is provided
-  - **DO NOT SKIP** even if streets/pins are also extracted - extract all location types
+- Extract a parcel only when the message gives its complete numeric identifier. A parcel count or a reference to УПИ alone gives no identifier. Return an empty array when the text provides none.
 - **Pattern Recognition**: Look for phrases like:
   - "ПИ с идентификатор [номер]" (e.g., "ПИ с идентификатор 68134.1601.6124") ← **PRIMARY PATTERN**
   - "УПИ [римска цифра]-[номер]" (e.g., "УПИ IV-1357") - only extract if ПИ identifier also present
   - "обект в УПИ [...] ПИ с идентификатор [...]"
   - "строеж в УПИ [...] ПИ с идентификатор [...]"
 - **Extraction**:
-  - `identifier`: Extract the **full cadastral identifier** in format `XXXXX.XXXX.XXXX` (e.g., "68134.1601.6124")
+  - `identifier`: Copy the complete identifier from the message. It has a five-digit locality code and two numeric groups separated by periods, for example "68134.1601.6124" or "68134.501.123".
   - If both УПИ designation AND ПИ identifier are present, extract the ПИ identifier (the numeric format)
   - If only УПИ designation is present without ПИ identifier, skip extraction (cannot geocode without full identifier)
   - `timespans`: Use the SAME timespans as the associated street/pin restrictions (the work and restrictions happen simultaneously)
@@ -407,7 +402,7 @@ Process the user message content, which contains the announcement text. Extract 
 
 **CRITICAL REMINDERS:**
 
-1. When you see "ПИ с идентификатор [number]", **ALWAYS extract it** to `cadastralProperties` array
+1. Copy complete numeric parcel identifiers from the message into `cadastralProperties`. Leave the array empty when no complete identifier is given.
 2. Cadastral properties and streets are **complementary** - extract BOTH when both are present
 3. If a message describes work at a УПИ property that causes street restrictions, extract the УПИ in `cadastralProperties` AND the street in `streets`
 4. Use the same `timespans` for the cadastral property and any related street/pin restrictions

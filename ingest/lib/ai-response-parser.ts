@@ -120,23 +120,25 @@ export function parseExtractLocationsResponse(
   const arrays = [
     {
       key: "pins",
-      itemSchema: ExtractedLocationsSchema.shape.pins.removeDefault().element,
+      itemSchema: ExtractedLocationsSchema.shape.pins.unwrap().element,
     },
     {
       key: "streets",
-      itemSchema:
-        ExtractedLocationsSchema.shape.streets.removeDefault().element,
+      itemSchema: ExtractedLocationsSchema.shape.streets.unwrap().element,
     },
     {
       key: "cadastralProperties",
       itemSchema:
-        ExtractedLocationsSchema.shape.cadastralProperties.removeDefault()
-          .element,
+        ExtractedLocationsSchema.shape.cadastralProperties.unwrap().element,
     },
     {
       key: "busStops",
+      itemSchema: ExtractedLocationsSchema.shape.busStops.unwrap().element,
+    },
+    {
+      key: "educationalFacilities",
       itemSchema:
-        ExtractedLocationsSchema.shape.busStops.removeDefault().element,
+        ExtractedLocationsSchema.shape.educationalFacilities.unwrap().element,
     },
   ];
 
