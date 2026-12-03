@@ -8,6 +8,7 @@
  * AssertionValueFunction signature.
  */
 
+import { z } from "zod";
 import { hasMarkdownInlineLink } from "../../lib/markdown-link-utils";
 
 type AssertionValueFunctionContext = {
@@ -194,6 +195,74 @@ export function assertMessageCount(
       arr.length === expected
         ? `Correct message count: ${expected}`
         : `Expected ${expected} messages, got ${arr.length}`,
+  };
+}
+
+/**
+ * Requires exactly one relevant message for each group of text fragments in config.value.
+ * All fragments in a group must appear together in that message's plainText.
+ */
+export function assertRelevantMessageGroups(
+  output: string,
+  context: AssertionValueFunctionContext,
+): GradingResult {
+  const parsed = parseOutput(output);
+  if (!parsed.success) {
+    return parsed.result;
+  }
+
+  const expectedGroups = z.array(z.array(z.string().trim().min(1)).min(1)).min(1);
+  const groups = expectedGroups.safeParse(context.config?.value);
+  if (!groups.success) {
+    return {
+      pass: false,
+      score: 0,
+      reason: "Expected config.value to contain non-empty groups of text fragments",
+    };
+  }
+
+  const items = Array.isArray(parsed.data) ? parsed.data : [];
+  const relevantMessages = items.filter(isRecord).filter((item) => {
+    return item.isRelevant === true;
+  });
+  if (
+    items.length !== groups.data.length ||
+    relevantMessages.length !== groups.data.length
+  ) {
+    return {
+      pass: false,
+      score: 0,
+      reason: `Expected exactly ${groups.data.length} messages, all relevant. Got ${relevantMessages.length} relevant messages out of ${items.length}.`,
+    };
+  }
+
+  const matchedMessages = new Set<Record<string, unknown>>();
+  for (const group of groups.data) {
+    const fragments = group.map((fragment) => fragment.toLowerCase());
+    const matches = relevantMessages.filter(({ plainText }) => {
+      if (typeof plainText !== "string") {
+        return false;
+      }
+
+      const text = plainText.toLowerCase();
+      return fragments.every((fragment) => text.includes(fragment));
+    });
+    const [match] = matches;
+    if (matches.length !== 1 || matchedMessages.has(match)) {
+      return {
+        pass: false,
+        score: 0,
+        reason: `Expected a distinct relevant message containing: ${group.join(", ")}`,
+      };
+    }
+
+    matchedMessages.add(match);
+  }
+
+  return {
+    pass: true,
+    score: 1,
+    reason: "Each group of details appeared together in its own relevant message",
   };
 }
 

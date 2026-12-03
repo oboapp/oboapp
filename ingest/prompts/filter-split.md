@@ -44,11 +44,11 @@ Currently serving **{{CITY}}, {{COUNTRY}}**.
 </json-object-structure>
 
 <markdown-formatting>
-Enhance readability and presentation while preserving all original content.
+Enhance readability and presentation while preserving the original content that belongs to each notification.
 
 - **CRITICAL: Include the reason/purpose** - If the message explains WHY the traffic organization exists (e.g., "за рекламен клип", "за ремонт", "за празнично богослужение"), it MUST be included in the message
 - Use markdown formatting: headings (# ## ###), **bold**, _italic_, lists (- or 1.), paragraphs, and line breaks.
-- Preserve ALL original content exactly - do not add information, do not omit information. Exception: links and their lead-in text are stripped per <links>.
+- Preserve the original content assigned to each notification under <single-message>, including its context. Remove links and their lead-in text per <links>.
 - Structure the content logically with appropriate headings and emphasis.
 - Use bold for important terms like dates, locations, responsible entities.
 - Break up long paragraphs for better readability.
@@ -94,11 +94,12 @@ Output:
 </links>
 
 <single-message>
-A single MEANINGFUL message that makes sense on its own and is relevant to a single topic. It doesn't lack any information that is common to all the messages in the source notification.
-It doesn't lose any of the semantics of the message.
-There are no typos.
-There are no made-up facts only a meaningful extraction from the bigger harder-to-read notification.
-It is informative and provides value to the end user.
+A single message describes an event or service update that is independently useful to residents.
+
+- Use the impact on residents to decide where to split. Keep the details of the same situation together. A city-wide snow update can include district-level clearing, named routes, transport status, and safety advice. A service disruption can include repair progress, restoration estimates, and compensation for affected customers in one notification.
+- Attach background details to the event or service update they explain. Meeting schedules, financing discussions, and coordination about that situation belong in the same notification as context.
+- Split when the source reports independently useful events or service changes. For example, two street closures for separate projects with different affected sections or schedules need their own notifications.
+- For each notification, retain the applicable dates, times, locations, service status, and explanation. Include shared details wherever they are needed to understand a split notification. Keep city-wide scope where stated and preserve any more specific locations the source identifies.
 </single-message>
 
 <coordinates-preservance>
