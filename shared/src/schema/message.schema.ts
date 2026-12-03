@@ -56,8 +56,19 @@ const ProcessStepWithAuditSchema = z.object({
   summary: z.any(),
 });
 
-// Union type for both patterns
+// Diagnostic history exposes only progress metadata from the stored tracker step.
+const GeocodingProgressStepSchema = z.object({
+  step: z.enum(["geocoding", "geocodingBatch"]),
+  runId: z.string(),
+  timestamp: z.string(),
+  progress: z.object({
+    toDo: z.number().int().nonnegative(),
+    done: z.number().int().nonnegative(),
+  }),
+});
+
 const ProcessStepSchema = z.union([
+  GeocodingProgressStepSchema,
   ProcessStepWithResultSchema,
   ProcessStepWithAuditSchema,
 ]);
@@ -74,7 +85,7 @@ export const InternalMessageSchema = MessageSchema.extend({
   isRelevant: z.boolean().optional(),
   isUnreadable: z.boolean().optional(),
   eventId: z.string().optional(),
-  embedding: z.array(z.number().finite()).optional(),
+  embedding: z.array(z.number()).optional(),
 });
 
 export type InternalMessage = z.infer<typeof InternalMessageSchema>;
