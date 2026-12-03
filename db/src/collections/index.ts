@@ -4,6 +4,17 @@ export {
   SourceSnapshotsRepository,
   SOURCE_SNAPSHOTS_COLLECTION,
 } from "./source-snapshots";
+export {
+  SOURCE_REVISIONS_COLLECTION,
+  SOURCE_REVISION_STATES_COLLECTION,
+  SourceRevisionsRepository,
+  type SourceRevision,
+  type SourceRevisionAcceptance,
+  type SourceRevisionItem,
+  type SourceRevisionObservation,
+  type SourceRevisionOutcome,
+  type SourceRevisionState,
+} from "./source-revisions";
 export { ApiClientsRepository, API_CLIENTS_COLLECTION } from "./api-clients";
 export {
   ApiRateLimitsMinuteRepository,
