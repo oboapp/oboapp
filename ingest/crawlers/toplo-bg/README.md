@@ -31,6 +31,31 @@ Its [release](https://github.com/oboapp/sources/releases/tag/source-toplo-bg-v0.
 includes the inspected npm archive and checksum. The package supplies the
 listing observer directly.
 
+## Estimate revision pilot
+
+Set `TOPLO_SOURCE_REVISIONS=true` on a Toplo crawl job to enable the pilot with
+a single Firestore or MongoDB adapter. The pilot is off by default. Revision
+capture reuses the verified listing from the scheduled request. The first
+pilot observation establishes a baseline. Each material change adds evidence
+to `sourceRevisions` and advances the item's state in `sourceRevisionStates`.
+Toplo's `ContentItemId` identifies the item. Rotation of `AccidentId` alone is
+ignored. Ordering uses the original listing capture time in UTC.
+
+When a changed estimate belongs to a verified existing occurrence, the pilot
+updates the original message and its one-message event. Both date and rendered
+estimate are refreshed, including when a deadline moves earlier. Original
+source documents still provide the first saved estimate. A revision can be
+applied after normal notification processing has marked the message complete.
+The pilot does not enqueue a revision notification.
+
+Changes in start, place, type, status or missing dates can require review. The
+item's state and the crawl log identify these cases. Multi-message events and
+cases where the first pilot observation cannot be reconciled with the stored
+message also require review. Use complete snapshots to inspect the earlier
+observations. Listing absence and expired estimates do not establish service
+restoration. The pilot does not replay previously stored captures into live
+events.
+
 ## Reading the latest count
 
 `GET /v1/sources/toplo-bg/snapshot` returns the latest successful count and
