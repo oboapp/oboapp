@@ -2,8 +2,9 @@
 
 The Toplo adapter records every verified complete listing in `sourceSnapshots`.
 Snapshots contain the source ID, locality, observation time, count and complete
-incident details. The count includes accidents and repairs before geometry
-filtering or message deduplication.
+incident details. The count includes accidents, repairs and pressure zones with
+no heating or intermittent heating, before geometry filtering or message
+deduplication.
 
 The source package calls its optional `onListing` observer with the HTML from its
 single provider request. The adapter checks the expected page structure and
@@ -28,8 +29,7 @@ The adapter uses the published
 [`@oboapp/source-toplo-bg@0.2.0`](https://www.npmjs.com/package/@oboapp/source-toplo-bg/v/0.2.0).
 Its [release](https://github.com/oboapp/sources/releases/tag/source-toplo-bg-v0.2.0)
 includes the inspected npm archive and checksum. The package supplies the
-listing observer directly. Verify the `vbuch/oboapp` deployment before opening
-an upstream application backport.
+listing observer directly.
 
 ## Reading the latest count
 

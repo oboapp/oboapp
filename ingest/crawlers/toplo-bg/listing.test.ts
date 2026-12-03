@@ -39,12 +39,18 @@ describe("countListingIncidents", () => {
     expect(parseListingIncidents(html.replace('"Region":"Sofia"', '"Region":""'))[0].name).toBe("one");
   });
 
-  it("rejects conflicting duplicates and unknown incident types", () => {
+  it("rejects conflicting duplicates", () => {
     const duplicate = toploHtml(["one", "one"])
       .replace('"UntilDate":null', '"UntilDate":"2026-11-15T20:00:00Z"');
     expect(() => parseListingIncidents(duplicate)).toThrow("conflicting");
-    expect(() => parseListingIncidents(toploHtml().replace('"Type":1', '"Type":2'))).toThrow("type");
   });
+
+  it.each(["4", '"2"', "null"])("rejects unsupported incident type %s", (type) => {
+    const html = toploHtml().replace('"Type":1', `"Type":${type}`);
+
+    expect(() => parseListingIncidents(html)).toThrow("unknown incident type");
+  });
+
   it("counts distinct listed incidents, including repairs", () => {
     const html = toploHtml(["one", "two", "one"]);
 

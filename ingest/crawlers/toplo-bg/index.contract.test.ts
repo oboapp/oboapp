@@ -39,6 +39,57 @@ afterEach(() => {
 });
 
 describe("Toplo packaged crawl contract", () => {
+  it("saves incidents and pressure zones from the same listing", async () => {
+    const listing = [
+      { id: "accident", type: 0, name: "Авария" },
+      { id: "repair", type: 1, name: "Ремонт" },
+      { id: "disrupted", type: 2, name: "Част от Младост 1" },
+      { id: "no-heat", type: 3, name: "Част от Младост 2" },
+    ];
+    fetchListing.mockResolvedValue(new Response(toploHtml(listing)));
+
+    await crawl();
+
+    expect(store.snapshots).toMatchObject([{
+      count: 4,
+      incidents: [
+        { id: "accident", type: "accident" },
+        { id: "repair", type: "repair" },
+        { id: "disrupted", type: "disrupted-heat-supply-zone", estimatedEnd: null },
+        { id: "no-heat", type: "no-heat-supply-zone", estimatedEnd: null },
+      ],
+    }]);
+    expect(store.records.size).toBe(4);
+    for (const { id, name } of listing) {
+      expect(store.client.createOne).toHaveBeenCalledWith(
+        "sources",
+        expect.objectContaining({
+          url: `https://toplo.bg/incidents/${id}`,
+          title: name,
+          categories: ["heating"],
+          processed: false,
+        }),
+        expect.any(String),
+      );
+    }
+  });
+
+  it("preserves the last snapshot when a listing includes an unrecognized type", async () => {
+    await crawl();
+    const html = toploHtml([
+      { id: "new-incident", type: 0, name: "Авария" },
+      { id: "unknown", type: 4, name: "Непознат тип" },
+    ]);
+    fetchListing.mockResolvedValue(new Response(html));
+
+    await expect(crawl()).rejects.toThrow("unknown incident type");
+
+    expect(store.snapshots).toHaveLength(1);
+    expect(store.snapshots[0].incidents).toMatchObject([{ id: "item-1" }]);
+    expect(store.client.createOne).toHaveBeenCalledOnce();
+    expect(store.records.has(documentId)).toBe(true);
+  });
+
   it("refreshes incident estimates on every crawl while retaining the first source record", async () => {
     await crawl();
     const historical = store.records.get(documentId);
