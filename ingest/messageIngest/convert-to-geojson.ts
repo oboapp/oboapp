@@ -122,7 +122,7 @@ export async function convertMessageGeocodingToGeoJson(
     extractedData.cadastralProperties.length > 0
   ) {
     for (const prop of extractedData.cadastralProperties) {
-      if (!cadastralGeometries || !cadastralGeometries.has(prop.identifier)) {
+      if (!cadastralGeometries?.has(prop.identifier)) {
         missingCadastral.push(`УПИ ${prop.identifier}`);
       }
     }
@@ -144,11 +144,13 @@ export async function convertMessageGeocodingToGeoJson(
     (geocodedEducationalFacilities && geocodedEducationalFacilities.length > 0);
 
   if (!hasFeatures) {
-    const detail =
-      allMissing.length > 0
-        ? `Failed to geocode all locations: ${allMissing.join(", ")}`
-        : "No geocodable locations found in extracted data";
-    recorder.warn(`⚠️  ${detail}`);
+    if (allMissing.length > 0) {
+      recorder.warn(
+        `⚠️  Failed to geocode all locations: ${allMissing.join(", ")}`,
+      );
+    } else if (!extractedData.cityWide) {
+      recorder.warn("⚠️  No geocodable locations found in extracted data");
+    }
     return null;
   }
 

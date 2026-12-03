@@ -4,6 +4,11 @@ import { GET } from "./route";
 // Mock data store — tests set this before each test
 let mockMessagesData: Record<string, unknown>[] = [];
 let lastFindManyOptions: unknown = null;
+const geocodingFailure = { type: "warning", text: "Failed to geocode all locations: Central Square" };
+const emptyLocationsWarning = {
+  type: "warning",
+  text: "⚠️  No geocodable locations found in extracted data",
+};
 
 // Mock the db module (replaces the old firebase-admin mock)
 vi.mock("@/lib/db", () => ({
@@ -70,6 +75,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         pins: [{ address: "ул. Витоша 1", timespans: [{ start: "2026-01-01", end: null }] }], // Valid Pin
       },
       {
@@ -81,6 +87,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         pins: "not-an-array", // Invalid: string
       },
       {
@@ -92,6 +99,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         pins: null, // Invalid: null
       },
     ];
@@ -138,6 +146,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         streets: [{ street: "ул. Витоша", from: "бул. Патриарх Евтимий", to: "пл. Св. Неделя", timespans: [{ start: "2026-01-01", end: null }] }], // Valid StreetSection
       },
       {
@@ -149,6 +158,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         streets: { name: "Invalid Object" }, // Invalid: object
       },
     ];
@@ -189,6 +199,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         cadastralProperties: [{ identifier: "УПИ-123", timespans: [{ start: "2026-01-01", end: "2026-01-02" }] }], // Valid CadastralProperty
       },
       {
@@ -200,6 +211,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         cadastralProperties: 123, // Invalid: number
       },
     ];
@@ -240,6 +252,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         busStops: ["Спирка 1"], // Valid string array
       },
       {
@@ -251,6 +264,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         busStops: undefined, // Invalid: undefined
       },
     ];
@@ -291,6 +305,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         // No geoJson, no location fields
       },
     ];
@@ -324,6 +339,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         source: "test-source",
         sourceUrl: "https://example.com",
         categories: [],
+        ingestErrors: [geocodingFailure],
         pins: [{ address: "ул. Витоша 1", timespans: [{ start: "2026-01-01", end: null }] }],
         streets: [{ street: "ул. Витоша", from: "бул. Патриарх Евтимий", to: "пл. Св. Неделя", timespans: [{ start: "2026-01-01", end: null }] }],
         cadastralProperties: [{ identifier: "УПИ-123", timespans: [{ start: "2026-01-01", end: "2026-01-02" }] }],
@@ -443,6 +459,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         createdAt: boundaryDate,
         source: "test-source",
         categories: [],
+        ingestErrors: [geocodingFailure],
       },
       {
         _id: "msg-older",
@@ -452,6 +469,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         createdAt: olderDate,
         source: "test-source",
         categories: [],
+        ingestErrors: [geocodingFailure],
       },
     ];
 
@@ -480,6 +498,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
       createdAt: boundaryDate,
       source: "test-source",
       categories: [],
+      ingestErrors: [geocodingFailure],
     }));
 
     const request = new Request(
@@ -511,6 +530,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         createdAt: validDate,
         source: "test-source",
         categories: [],
+        ingestErrors: [geocodingFailure],
       },
       {
         _id: "msg-valid",
@@ -520,6 +540,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         createdAt: validDate,
         source: "test-source",
         categories: [],
+        ingestErrors: [geocodingFailure],
       },
     ];
 
@@ -571,6 +592,7 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         createdAt: now,
         source: "test-source",
         categories: [],
+        ingestErrors: [geocodingFailure],
         geoJson: { type: "FeatureCollection", features: [] },
       },
     ];
@@ -599,23 +621,11 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
         categories: [],
       };
 
-      if (index === 100 || index === 200) {
-        return base;
+      if (index === 502) {
+        return { ...base, ingestErrors: [geocodingFailure] };
       }
 
-      return {
-        ...base,
-        geoJson: {
-          type: "FeatureCollection",
-          features: [
-            {
-              type: "Feature",
-              geometry: { type: "Point", coordinates: [23.3, 42.7] },
-              properties: {},
-            },
-          ],
-        },
-      };
+      return base;
     });
 
     const request = new Request("http://localhost/api/messages/ingest-errors");
@@ -623,8 +633,55 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
     const data = await response.json();
 
     expect(response.status).toBe(200);
-    expect(data.messages).toHaveLength(2);
-    expect(data.nextCursor).toBeDefined();
-    expect(data.nextCursor.id).toBe("msg-499");
+    expect(data.messages).toEqual([]);
+    expect(data.nextCursor).toMatchObject({ id: "msg-499" });
+
+    const nextPage = new URL(request.url);
+    nextPage.searchParams.set("cursorId", data.nextCursor.id);
+    nextPage.searchParams.set("cursorFinalizedAt", data.nextCursor.finalizedAt);
+    const nextResponse = await GET(new Request(nextPage));
+    const nextData = await nextResponse.json();
+
+    expect(nextResponse.status).toBe(200);
+    expect(nextData.messages).toMatchObject([{ id: "msg-502" }]);
+    expect(nextData.nextCursor).toBeUndefined();
+  });
+
+  it("reports recorded failures while excluding expected no-geometry rows", async () => {
+    const now = new Date("2026-01-10T10:00:00.000Z");
+    const message = { text: "Test notice", createdAt: now, finalizedAt: now };
+    mockMessagesData = [
+      { ...message, _id: "weather-alert", cityWide: true },
+      { ...message, _id: "unreadable", isUnreadable: true, ingestErrors: [] },
+      { ...message, _id: "no-recorded-error" },
+      { ...message, _id: "invalid-errors", ingestErrors: [{}] },
+      { ...message, _id: "legacy-citywide", cityWide: true, ingestErrors: [emptyLocationsWarning] },
+      {
+        ...message,
+        _id: "citywide-failure",
+        cityWide: true,
+        ingestErrors: [emptyLocationsWarning, geocodingFailure],
+      },
+      { ...message, _id: "missing-locations", ingestErrors: [emptyLocationsWarning] },
+      {
+        ...message,
+        _id: "mapped",
+        ingestErrors: [geocodingFailure],
+        geoJson: {
+          type: "FeatureCollection",
+          features: [{ type: "Feature", geometry: { type: "Point", coordinates: [23.3, 42.7] }, properties: {} }],
+        },
+      },
+    ];
+
+    const request = new Request("http://localhost/api/messages/ingest-errors");
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.messages).toMatchObject([
+      { id: "missing-locations", ingestErrors: [emptyLocationsWarning] },
+      { id: "citywide-failure", ingestErrors: [emptyLocationsWarning, geocodingFailure] },
+    ]);
   });
 });

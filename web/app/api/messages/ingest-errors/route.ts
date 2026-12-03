@@ -2,11 +2,14 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import type { WhereClause } from "@oboapp/db";
 import { toRequiredISOString } from "@/lib/date-serialization";
+import { getIngestErrors } from "@/lib/typed-arrays";
 import { recordToInternalMessage } from "../record-to-internal-message";
 import { paginateCandidateDocs } from "../pagination-utils";
 
 const PAGE_SIZE = 12;
 const FETCH_LIMIT = 500;
+const LEGACY_NO_LOCATIONS_WARNING =
+  "⚠️  No geocodable locations found in extracted data";
 
 export async function GET(request: Request) {
   try {
@@ -48,10 +51,9 @@ export async function GET(request: Request) {
         return value.trim().length === 0;
       }
       // Check for empty FeatureCollection (object with no features)
-      if (typeof value === "object" && value !== null) {
-        const fc = value;
-        const features = "features" in fc ? fc.features : undefined;
-        if (!Array.isArray(features) || features.length === 0) return true;
+      if (typeof value === "object") {
+        const features = "features" in value ? value.features : undefined;
+        return !Array.isArray(features) || features.length === 0;
       }
       return false;
     };
@@ -82,8 +84,17 @@ export async function GET(request: Request) {
       fetchedDocs,
       cursor,
       (doc) => {
-        const hasGeoJsonField = Object.hasOwn(doc, "geoJson");
-        return !hasGeoJsonField || isGeoJsonMissing(doc.geoJson);
+        if (!isGeoJsonMissing(doc.geoJson)) {
+          return false;
+        }
+
+        const errors = getIngestErrors(doc.ingestErrors) ?? [];
+        return errors.some(
+          (error) =>
+            doc.cityWide !== true ||
+            error.type !== "warning" ||
+            error.text !== LEGACY_NO_LOCATIONS_WARNING,
+        );
       },
       PAGE_SIZE,
       FETCH_LIMIT,

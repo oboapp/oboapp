@@ -260,6 +260,36 @@ describe("convertMessageGeocodingToGeoJson", () => {
     ).resolves.toBeNull();
   });
 
+  it.each([
+    { scenario: "city-wide coverage", cityWide: true, pins: [], warning: undefined },
+    {
+      scenario: "a local notice with no extracted locations",
+      cityWide: false,
+      pins: [],
+      warning: "⚠️  No geocodable locations found in extracted data",
+    },
+    {
+      scenario: "a city-wide notice with an unresolved pin",
+      cityWide: true,
+      pins: [{ address: "Central Square", timespans: [] }],
+      warning: "⚠️  Failed to geocode all locations: Central Square",
+    },
+  ])("handles missing geometry for $scenario", async ({ cityWide, pins, warning }) => {
+    const recorder = { warn: vi.fn(), error: vi.fn(), exception: vi.fn() };
+
+    const result = await convertMessageGeocodingToGeoJson(
+      { cityWide, pins, streets: [] },
+      new Map(),
+      new Map(),
+      undefined,
+      undefined,
+      recorder,
+    );
+
+    expect(result).toBeNull();
+    expect(recorder.warn.mock.calls).toEqual(warning ? [[warning]] : []);
+  });
+
   it("should handle all pins geocoded but streets missing endpoints", async () => {
     const { convertToGeoJSON } = await import("@/geocoding/shared/geojson-service");
     const { validateAndFixGeoJSON } =
