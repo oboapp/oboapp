@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SourceRevisionsRepository, type DbClient } from "@oboapp/db";
 import { createSourceStore, contractDate } from "@/__mocks__/source-contract";
 import { toploHtml, pointGeometry } from "@/__mocks__/source-contract-fixtures";
 import { getDb } from "@/lib/db";
@@ -15,6 +16,7 @@ vi.mock("@/lib/logger", () => ({
 
 const identifier = "https://toplo.bg/incidents/item-1";
 const documentId = "cbf67133fb60fcb862ec54ff677afd05";
+const sourceItem = { identifier, sourceType: "toplo-bg", locality: "bg.sofia" };
 let store: ReturnType<typeof createSourceStore>;
 let fetchListing: ReturnType<typeof vi.fn<typeof globalThis.fetch>>;
 
@@ -23,6 +25,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(contractDate);
   vi.stubEnv("LOCALITY", "bg.sofia");
+  vi.stubEnv("TOPLO_SOURCE_REVISIONS", "false");
   store = createSourceStore();
   vi.mocked(getDb).mockResolvedValue(store.db);
   fetchListing = vi.fn<typeof globalThis.fetch>(async () => {
@@ -38,7 +41,174 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
+function enableRevisions() {
+  vi.stubEnv("TOPLO_SOURCE_REVISIONS", "true");
+  const collections = new Map<string, Map<string, Record<string, unknown>>>();
+  const message = { _id: "message", sourceDocumentId: documentId, eventId: "event" };
+  const event = { _id: "event", messageCount: 1, sources: ["toplo-bg"] };
+  const link = { messageId: message._id, eventId: event._id };
+  let eventWriteConflict = false;
+  function collection(name: string) {
+    let records = collections.get(name);
+    if (!records) {
+      records = new Map();
+      collections.set(name, records);
+    }
+    return records;
+  }
+  const client = {
+    async createOne(name, data, id) {
+      if (name === "sources") {
+        return store.client.createOne(name, data, id);
+      }
+      collection(name).set(id, { ...data });
+      return id;
+    },
+    async findOne(name, id) {
+      return collection(name).get(id) ?? null;
+    },
+    async findMany(name, options) {
+      return [...collection(name).values()].filter((row) => {
+        return options?.where?.every(({ field, value }) => row[field] === value) ?? true;
+      });
+    },
+    async compareAndUpdate(name, id, field, expected, data) {
+      if (name === "events" && eventWriteConflict) {
+        eventWriteConflict = false;
+        return false;
+      }
+      const row = collection(name).get(id);
+      if (!row || (row[field] ?? null) !== expected) {
+        return false;
+      }
+      collection(name).set(id, { ...row, ...data });
+      return true;
+    },
+  } satisfies Pick<DbClient, "createOne" | "findOne" | "findMany" | "compareAndUpdate">;
+  const sourceRevisions = new SourceRevisionsRepository(client as DbClient);
+  Object.assign(store.db, {
+    client,
+    sourceRevisions,
+    messages: {
+      async findBySourceDocumentIds(ids: string[]) {
+        const row = collection("messages").get(message._id);
+        return row && ids.includes(message.sourceDocumentId) ? [row] : [];
+      },
+    },
+    events: {
+      async findById(id: string) {
+        return collection("events").get(id) ?? null;
+      },
+    },
+    eventMessages: {
+      async findByMessageId(id: string) {
+        return id === link.messageId ? [link] : [];
+      },
+      async findByEventId(id: string) {
+        return id === link.eventId ? [link] : [];
+      },
+    },
+  });
+
+  return {
+    collection,
+    sourceRevisions,
+    conflictOnNextEventWrite() {
+      eventWriteConflict = true;
+    },
+    attachIngestedMessage(source: Record<string, unknown>) {
+      const { locality, markdownText, timespanStart, timespanEnd } = source;
+      collection("messages").set(message._id, {
+        ...message, locality, markdownText, timespanStart, timespanEnd,
+        plainText: markdownText, text: markdownText, source: "toplo-bg", notificationsSent: true,
+      });
+      collection("events").set(event._id, {
+        ...event, locality, markdownText, timespanStart, timespanEnd, updatedAt: contractDate.toISOString(),
+      });
+    },
+  };
+}
+
+function showEstimate(end: string, accidentId = "item-1", addresses = "ул. Тест") {
+  fetchListing.mockImplementation(async () => {
+    return new Response(toploHtml()
+      .replaceAll('data-accidentId="item-1"', `data-accidentId="${accidentId}"`)
+      .replace('"AccidentId":"item-1"', `"AccidentId":"${accidentId}"`)
+      .replace('"Addresses":"ул. Тест"', `"Addresses":${JSON.stringify(addresses)}`)
+      .replace('"UntilDate":null', `"UntilDate":"${end}"`));
+  });
+}
+
 describe("Toplo packaged crawl contract", () => {
+  it("reconciles earlier and later estimates on the existing message and event", async () => {
+    const revisions = enableRevisions();
+    const initial = "2026-10-04T18:00:00.000Z";
+    const later = "2026-11-15T20:00:00.000Z";
+    showEstimate(initial);
+    await crawl();
+    const original = store.records.get(documentId)!;
+    revisions.attachIngestedMessage(original);
+    const baseline = await revisions.sourceRevisions.findState(sourceItem);
+    expect(baseline?.lastOutcome).toBe("baseline");
+
+    vi.setSystemTime(new Date("2026-10-04T09:45:00.000Z"));
+    showEstimate(later, "rotation-1");
+    await crawl();
+    expect(revisions.collection("messages").get("message")).toMatchObject({
+      timespanEnd: new Date(later), notificationsSent: true, eventId: "event",
+    });
+    expect(revisions.collection("events").get("event")).toMatchObject({ timespanEnd: later });
+
+    vi.setSystemTime(new Date("2026-10-04T10:15:00.000Z"));
+    showEstimate(initial, "rotation-2");
+    await crawl();
+    const corrected = await revisions.sourceRevisions.findState(sourceItem);
+    expect(corrected?.lastOutcome).toBe("applied");
+    expect(corrected?.revisionId).not.toBe(baseline?.revisionId);
+    expect(revisions.collection("messages").get("message")).toMatchObject({
+      timespanEnd: new Date(initial), markdownText: original.markdownText, notificationsSent: true,
+    });
+    expect(revisions.collection("events").get("event")).toMatchObject({
+      timespanEnd: initial, markdownText: original.markdownText,
+    });
+
+    vi.setSystemTime(new Date("2026-10-04T10:45:00.000Z"));
+    showEstimate(initial, "rotation-only");
+    await crawl();
+    expect((await revisions.sourceRevisions.findState(sourceItem))?.revisionId).toBe(corrected?.revisionId);
+    expect(revisions.collection("sourceRevisions").size).toBe(3);
+    expect(revisions.collection("messages").size).toBe(1);
+    expect(revisions.collection("events").size).toBe(1);
+    expect(store.records.get(documentId)).toBe(original);
+    expect(store.client.createOne).toHaveBeenCalledOnce();
+    expect(fetchListing).toHaveBeenCalledTimes(4);
+  });
+
+  it("repairs a partial projection before recording an ambiguous scope change", async () => {
+    const revisions = enableRevisions();
+    const initial = "2026-10-04T18:00:00.000Z";
+    const later = "2026-11-15T20:00:00.000Z";
+    showEstimate(initial);
+    await crawl();
+    revisions.attachIngestedMessage(store.records.get(documentId)!);
+
+    vi.setSystemTime(new Date("2026-10-04T09:45:00.000Z"));
+    showEstimate(later);
+    revisions.conflictOnNextEventWrite();
+    await crawl();
+    const interrupted = await revisions.sourceRevisions.findState(sourceItem);
+    expect(interrupted?.processedRevisionId).not.toBe(interrupted?.revisionId);
+    expect(revisions.collection("events").get("event")?.timespanEnd).toEqual(new Date(initial));
+
+    vi.setSystemTime(new Date("2026-10-04T10:15:00.000Z"));
+    showEstimate("2026-12-01T10:00:00.000Z", "new-scope", "ул. Друга");
+    await crawl();
+    const reviewed = await revisions.sourceRevisions.findState(sourceItem);
+    expect(reviewed).toMatchObject({ lastOutcome: "review", projectedRevisionId: interrupted?.revisionId });
+    expect(revisions.collection("messages").get("message")?.timespanEnd).toEqual(new Date(later));
+    expect(revisions.collection("events").get("event")?.timespanEnd).toBe(later);
+  });
+
   it("saves incidents and pressure zones from the same listing", async () => {
     const listing = [
       { id: "accident", type: 0, name: "Авария" },
