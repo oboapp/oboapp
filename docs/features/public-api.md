@@ -54,10 +54,11 @@ for source selection and deployment setup.
 }
 ```
 
-The count includes every distinct accident and repair in the verified source
-listing, before geometry validation and message deduplication. A complete empty
-listing returns `count: 0`. Failed fetches and incomplete listings leave the
-previous successful snapshot available.
+The count includes each distinct entry in the verified listing. Toplo lists
+accidents, repairs and pressure zones with no heating or intermittent heating.
+The crawler counts entries before geometry validation and message deduplication.
+A complete empty listing returns `count: 0`. Failed fetches and incomplete
+listings leave the previous successful snapshot available.
 
 `observedAt` is the original successful page-read time in UTC. Clients should
 use that timestamp to show the age of the data. Collection follows the deployed
