@@ -48,26 +48,27 @@ export async function GET(request: Request) {
 
     const db = await getDb();
 
-    // Fetch event-message links
     const eventMessageDocs = await db.eventMessages.findByEventId(eventId);
 
     if (eventMessageDocs.length === 0) {
       return NextResponse.json({ messages: [], eventMessages: [] });
     }
 
-    // Batch fetch messages
-    const messagePromises = eventMessageDocs.map((em) => {
-      const messageId = typeof em.messageId === "string" ? em.messageId : null;
-      return messageId ? db.messages.findById(messageId) : Promise.resolve(null);
-    });
-    const messageRecords = await Promise.all(messagePromises);
+    const eventMessages = eventMessageDocs.map(recordToEventMessage);
+    const messageIds = eventMessages
+      .map(({ messageId }) => messageId)
+      .filter(Boolean);
+    const messageRecords = await db.messages.findByIds(messageIds);
+    const recordsById = new Map(
+      messageRecords.map((record) => [record._id, record]),
+    );
 
-    // Filter out nulls (deleted messages) and convert
-    const messages = messageRecords
-      .filter((r): r is Record<string, unknown> => r !== null)
+    // Follow the link order because batch queries can return a different order.
+    const messages = messageIds
+      .map((id) => recordsById.get(id))
+      .filter((record) => record !== undefined)
       .map(recordToMessage);
 
-    const eventMessages = eventMessageDocs.map(recordToEventMessage);
 
     return NextResponse.json({ messages, eventMessages });
   } catch (error) {
