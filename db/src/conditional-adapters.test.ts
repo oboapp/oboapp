@@ -33,6 +33,25 @@ describe("Firestore conditional writes", () => {
     expect(tx.update).not.toHaveBeenCalled();
   });
 
+  it("initializes an absent token on an existing Firestore document", async () => {
+    const { adapter, tx, ref } = setup(true, {});
+    const update = { revision: "first" };
+
+    expect(await adapter.compareAndUpdate("events", "id", "revision", null, update)).toBe(true);
+    expect(tx.update).toHaveBeenCalledWith(ref, update);
+  });
+
+  it.each([
+    { exists: false, data: {} },
+    { exists: true, data: { revision: null } },
+    { exists: true, data: { revision: "winner" } },
+  ])("rejects first-time initialization on missing or initialized documents: %j", async ({ exists, data }) => {
+    const { adapter, tx } = setup(exists, data);
+
+    expect(await adapter.compareAndUpdate("events", "id", "revision", null, { revision: "first" })).toBe(false);
+    expect(tx.update).not.toHaveBeenCalled();
+  });
+
   it("propagates storage errors instead of returning a lost-claim result", async () => {
     const { adapter, tx } = setup(true, { leaseToken: "old" });
     tx.get.mockRejectedValue(new Error("offline"));
@@ -67,6 +86,18 @@ describe("Mongo conditional writes", () => {
     expect(updateOne).toHaveBeenCalledWith(
       { _id: "id", $expr: { $eq: ["$leaseToken", { $literal: "$old" }] } },
       { $set: { leaseToken: "new" } },
+      { collation: { locale: "simple" } },
+    );
+  });
+
+  it("checks field absence without upserting a Mongo document", async () => {
+    const { adapter, updateOne } = setup();
+    updateOne.mockResolvedValue({ matchedCount: 1 });
+
+    expect(await adapter.compareAndUpdate("events", "id", "revision", null, { revision: "first" })).toBe(true);
+    expect(updateOne).toHaveBeenCalledWith(
+      { _id: "id", revision: { $exists: false } },
+      { $set: { revision: "first" } },
       { collation: { locale: "simple" } },
     );
   });
