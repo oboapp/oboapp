@@ -63,7 +63,7 @@ beforeEach(() => {
   writeFile("shared/src/sources/mladost-bg.ts", "Metadata definition remains available\n");
   writeJson("shared/package.json", { name: "@oboapp/shared" });
   writeJson("db/package.json", { name: "@oboapp/db" });
-  writeFile("ingest/Dockerfile", "FROM node:20-slim\n");
+  writeFile("ingest/Dockerfile", "FROM node:24-slim\n");
   writeFile("ingest/crawlers/shared/helper.ts", "Shared helper\n");
   for (const id of ["triaditsa-org", "sofiyska-voda", "mladost-bg", "other-city"]) {
     writeFile(`ingest/crawlers/${id}/index.ts`, `Source entrypoint ${id}\n`);

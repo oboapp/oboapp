@@ -38,7 +38,7 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^20",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "4.0.18",
     "tsx": "^4.22.3",
     "typescript": "^5",

@@ -103,7 +103,7 @@
     "@types/adm-zip": "^0.5.7",
     "@types/geojson": "^7946.0.16",
     "@types/js-yaml": "^4.0.9",
-    "@types/node": "^20",
+    "@types/node": "24.19.4",
     "@vitest/coverage-v8": "4.0.18",
     "cross-env": "^10.1.0",
     "eslint-config-next": "^16.0.10",
