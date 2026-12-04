@@ -77,6 +77,7 @@ describe("createDbFromConfig", () => {
     expect(db.messages).toBeDefined();
     expect(db.sources).toBeDefined();
     expect(db.sourceSnapshots).toBeDefined();
+    expect(db.sourceRevisions).toBeDefined();
     expect(db.interests).toBeDefined();
     expect(db.notificationMatches).toBeDefined();
     expect(db.notificationSubscriptions).toBeDefined();

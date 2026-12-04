@@ -29,6 +29,13 @@ pnpm tsc --noEmit       # in both ingest/ and web/
 pnpm test:run           # all tests must pass
 ```
 
+### Visual evidence
+
+When a PR changes user-visible presentation, include visual evidence in its
+description. Use screenshots for static changes or a short recording when
+interaction or motion matters. Capture the change with representative data and
+label relevant viewports and states.
+
 ---
 
 ## 2. Technical Standards

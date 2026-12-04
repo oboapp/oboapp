@@ -26,6 +26,7 @@ import ExternalLinkIcon from "@/components/icons/ExternalLinkIcon";
 import { getFeaturesCentroid } from "@/lib/geometry-utils";
 import { getPreferredScrollBehavior } from "@/lib/scroll-behavior";
 import LinkedMessagesAccordion from "./LinkedMessagesAccordion";
+import RevisionHistorySection from "./RevisionHistorySection";
 
 type CloseMethod = "drag" | "esc";
 
@@ -498,6 +499,8 @@ export default function MessageDetailView({
             currentMessageId={message.id}
           />
         )}
+
+        <RevisionHistorySection source={message.source} messageId={message.id} />
       </div>
     </aside>
   );

@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import MessagePage, { generateMetadata } from "./page";
 
-const { findByIdMock } = vi.hoisted(() => ({ findByIdMock: vi.fn() }));
+const { findByIdMock, revisionHistoryMock } = vi.hoisted(() => ({
+  findByIdMock: vi.fn(),
+  revisionHistoryMock: vi.fn(),
+}));
 
 vi.mock("@/lib/db", () => ({
   getDb: vi.fn().mockResolvedValue({ messages: { findById: findByIdMock } }),
+}));
+
+vi.mock("@/lib/message-revision-history", () => ({
+  getMessageRevisionHistory: revisionHistoryMock,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -40,6 +47,7 @@ function jsonLd(html: string): Record<string, unknown> {
 describe("shareable message page", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    revisionHistoryMock.mockResolvedValue(null);
     process.env.NEXT_PUBLIC_BASE_URL = "https://oboapp.online";
   });
 
@@ -98,6 +106,37 @@ describe("shareable message page", () => {
     expect(html.match(/<script/g)).toHaveLength(1);
     expect(html).toContain("\\u003c/script>");
     expect(jsonLd(html).text).toContain("Текст");
+  });
+
+  it("renders the estimate history below the message text", async () => {
+    const message = record({ source: "toplo-bg", summary: undefined });
+    findByIdMock.mockResolvedValue(message);
+    revisionHistoryMock.mockResolvedValue({
+      entries: [
+        { observedAt: "2026-09-29T11:00:00.000Z", estimatedEnd: "2026-09-30T16:00:00.000Z" },
+        { observedAt: "2026-09-29T10:00:00.000Z", estimatedEnd: "2026-09-30T14:00:00.000Z" },
+      ],
+      hasMore: false,
+    });
+
+    const html = renderToStaticMarkup(await MessagePage({ params }));
+
+    expect(revisionHistoryMock).toHaveBeenCalledWith(expect.anything(), message);
+    const caption = html.indexOf("История на прогнозата");
+    expect(caption).toBeGreaterThan(html.indexOf("</section>"));
+    expect(caption).toBeLessThan(html.indexOf("Виж на картата"));
+    expect(html).toContain('dateTime="2026-09-29T11:00:00.000Z"');
+    expect(html).toContain('dateTime="2026-09-30T16:00:00.000"');
+  });
+
+  it("still renders the details when revision history is unavailable", async () => {
+    findByIdMock.mockResolvedValue(record({ source: "toplo-bg", summary: undefined }));
+    revisionHistoryMock.mockRejectedValueOnce(new Error("Revision history read failed"));
+
+    const html = renderToStaticMarkup(await MessagePage({ params }));
+
+    expect(html).toContain("Оригинален текст");
+    expect(html).not.toContain("История на прогнозата");
   });
 
   it("returns not found for invalid and missing IDs", async () => {
