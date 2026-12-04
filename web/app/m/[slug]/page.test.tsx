@@ -125,7 +125,8 @@ describe("shareable message page", () => {
     const caption = html.indexOf("История на прогнозата");
     expect(caption).toBeGreaterThan(html.indexOf("</section>"));
     expect(caption).toBeLessThan(html.indexOf("Виж на картата"));
-    expect(html).toContain('dateTime="2026-09-30T16:00:00.000Z"');
+    expect(html).toContain('dateTime="2026-09-29T11:00:00.000Z"');
+    expect(html).toContain('dateTime="2026-09-30T16:00:00.000"');
   });
 
   it("still renders the details when revision history is unavailable", async () => {
