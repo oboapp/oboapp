@@ -102,13 +102,16 @@ export async function GET(request: Request) {
 
     const messages = pageDocs.map(recordToInternalMessage);
     const nextCursor =
-      boundaryDoc && hasMore
+      boundaryDoc &&
+      hasMore &&
+      typeof boundaryDoc._id === "string" &&
+      boundaryDoc._id.length > 0
         ? {
             finalizedAt: toRequiredISOString(
               boundaryDoc.finalizedAt,
               "finalizedAt",
             ),
-            id: String(boundaryDoc._id),
+            id: boundaryDoc._id,
           }
         : undefined;
 

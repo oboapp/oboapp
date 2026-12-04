@@ -647,6 +647,31 @@ describe("GET /api/messages/ingest-errors - Array Field Validation", () => {
     expect(nextData.nextCursor).toBeUndefined();
   });
 
+  it.each([
+    { label: "an object", id: { value: "msg-11" } },
+    { label: "an empty string", id: "" },
+  ])("omits the next cursor when its ID is $label", async ({ id }) => {
+    const start = Date.parse("2026-01-10T10:00:00.000Z");
+    mockMessagesData = Array.from({ length: 13 }, (_, index) => {
+      const finalizedAt = new Date(start - index * 60_000);
+      return {
+        _id: index === 11 ? id : `msg-${index}`,
+        createdAt: finalizedAt,
+        finalizedAt,
+        ingestErrors: [geocodingFailure],
+      };
+    });
+
+    const response = await GET(
+      new Request("http://localhost/api/messages/ingest-errors"),
+    );
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.messages).toHaveLength(12);
+    expect(data.nextCursor).toBeUndefined();
+  });
+
   it("reports recorded failures while excluding expected no-geometry rows", async () => {
     const now = new Date("2026-01-10T10:00:00.000Z");
     const message = { text: "Test notice", createdAt: now, finalizedAt: now };
