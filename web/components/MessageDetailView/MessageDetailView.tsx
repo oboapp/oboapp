@@ -8,6 +8,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { ChevronDown } from "lucide-react";
+import { isValidMessageId } from "@oboapp/shared";
 import { trackEvent } from "@/lib/analytics";
 import type { InternalMessage } from "@/lib/types";
 import { classifyMessage } from "@/lib/message-classification";
@@ -26,6 +27,7 @@ import ExternalLinkIcon from "@/components/icons/ExternalLinkIcon";
 import { getFeaturesCentroid } from "@/lib/geometry-utils";
 import { getPreferredScrollBehavior } from "@/lib/scroll-behavior";
 import LinkedMessagesAccordion from "./LinkedMessagesAccordion";
+import RevisionHistorySection from "./RevisionHistorySection";
 
 type CloseMethod = "drag" | "esc";
 
@@ -498,6 +500,10 @@ export default function MessageDetailView({
             currentMessageId={message.id}
           />
         )}
+
+        {message.source === "toplo-bg" && message.id && isValidMessageId(message.id) ? (
+          <RevisionHistorySection messageId={message.id} />
+        ) : null}
       </div>
     </aside>
   );

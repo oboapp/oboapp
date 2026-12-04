@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { isValidMessageId } from "@oboapp/shared";
 import { getDb } from "@/lib/db";
 import { recordToInternalMessage } from "@/lib/doc-to-message";
-import type { InternalMessage } from "@/lib/types";
+import { getMessageRevisionHistory } from "@/lib/message-revision-history";
 import { hasValidSourceUrl } from "@/lib/url-utils";
 import {
   messageMetadata,
@@ -14,26 +14,33 @@ import {
 } from "@/lib/message-page-metadata";
 import MessageText from "@/components/MessageDetailView/MessageText";
 import AiProcessedNotice from "@/components/MessageDetailView/AiProcessedNotice";
+import RevisionHistory from "@/components/MessageDetailView/RevisionHistory";
 
 type Props = Readonly<{ params: Promise<{ slug: string }> }>;
 
-const getMessage = cache(async (id: string): Promise<InternalMessage | null> => {
-  if (!isValidMessageId(id)) return null;
+const getMessage = cache(async (id: string) => {
+  if (!isValidMessageId(id)) {
+    return null;
+  }
   const db = await getDb();
   const record = await db.messages.findById(id);
-  return record ? recordToInternalMessage(record) : null;
+  return record ? { db, record, message: recordToInternalMessage(record) } : null;
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const message = await getMessage(slug);
-  return message ? messageMetadata(message) : {};
+  const details = await getMessage(slug);
+  return details ? messageMetadata(details.message) : {};
 }
 
 export default async function MessagePage({ params }: Props) {
   const { slug } = await params;
-  const message = await getMessage(slug);
-  if (!message) notFound();
+  const details = await getMessage(slug);
+  if (!details) {
+    notFound();
+  }
+  const { db, record, message } = details;
+  const history = await getMessageRevisionHistory(db, record).catch(() => null);
 
   const sourceUrl = hasValidSourceUrl(message.sourceUrl)
     ? message.sourceUrl
@@ -96,6 +103,8 @@ export default async function MessagePage({ params }: Props) {
           <AiProcessedNotice sourceUrl={sourceUrl} />
         )}
       </section>
+
+      <RevisionHistory history={history} />
 
       <Link
         href={`/?messageId=${encodeURIComponent(slug)}`}
