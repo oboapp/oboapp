@@ -117,10 +117,10 @@ function enableRevisions() {
       eventWriteConflict = true;
     },
     attachIngestedMessage(source: Record<string, unknown>) {
-      const { locality, markdownText, timespanStart, timespanEnd } = source;
+      const { locality, message: text, markdownText, timespanStart, timespanEnd } = source;
       collection("messages").set(message._id, {
         ...message, locality, markdownText, timespanStart, timespanEnd,
-        plainText: markdownText, text: markdownText, source: "toplo-bg", notificationsSent: true,
+        text, source: "toplo-bg", notificationsSent: true,
       });
       collection("events").set(event._id, {
         ...event, locality, markdownText, timespanStart, timespanEnd, updatedAt: contractDate.toISOString(),
@@ -131,7 +131,7 @@ function enableRevisions() {
 
 function showEstimate(end: string, accidentId = "item-1", addresses = "ул. Тест") {
   fetchListing.mockImplementation(async () => {
-    return new Response(toploHtml()
+    return new Response(toploHtml([{ id: "item-1", type: 0, name: "Оборище" }])
       .replaceAll('data-accidentId="item-1"', `data-accidentId="${accidentId}"`)
       .replace('"AccidentId":"item-1"', `"AccidentId":"${accidentId}"`)
       .replace('"Addresses":"ул. Тест"', `"Addresses":${JSON.stringify(addresses)}`)
@@ -147,6 +147,7 @@ describe("Toplo packaged crawl contract", () => {
     showEstimate(initial);
     await crawl();
     const original = store.records.get(documentId)!;
+    expect(original.title).toBe("Авария в Оборище");
     revisions.attachIngestedMessage(original);
     const baseline = await revisions.sourceRevisions.findState(sourceItem);
     expect(baseline?.lastOutcome).toBe("baseline");
@@ -156,6 +157,8 @@ describe("Toplo packaged crawl contract", () => {
     await crawl();
     expect(revisions.collection("messages").get("message")).toMatchObject({
       timespanEnd: new Date(later), notificationsSent: true, eventId: "event",
+      text: expect.stringContaining("Авария в Оборище. Очаквано възстановяване на 15 ноември 2026 г., 20:00."),
+      markdownText: expect.stringContaining("**Очаквано възстановяване:** 15 ноември 2026 г., 20:00"),
     });
     expect(revisions.collection("events").get("event")).toMatchObject({ timespanEnd: later });
 
@@ -182,6 +185,35 @@ describe("Toplo packaged crawl contract", () => {
     expect(store.records.get(documentId)).toBe(original);
     expect(store.client.createOne).toHaveBeenCalledOnce();
     expect(fetchListing).toHaveBeenCalledTimes(4);
+  });
+
+  it("updates a verified legacy notice with the published package wording", async () => {
+    const revisions = enableRevisions();
+    const initial = "2026-10-04T18:00:00.000Z";
+    const updated = "2026-10-04T20:00:00.000Z";
+    showEstimate(initial);
+    await crawl();
+    const legacyText = "Оборище\n\n4 октомври 2026 г. в 08:00\nул. Тест\n\nОчаквано възстановяване на 4 октомври 2026 г. в 18:00";
+    const legacy = {
+      ...store.records.get(documentId),
+      title: "Оборище",
+      message: legacyText,
+      markdownText: legacyText,
+    };
+    store.records.set(documentId, legacy);
+    revisions.attachIngestedMessage(legacy);
+
+    vi.setSystemTime(new Date("2026-10-04T09:45:00.000Z"));
+    showEstimate(updated);
+    await crawl();
+
+    expect(store.records.get(documentId)).toBe(legacy);
+    expect(revisions.collection("messages").get("message")).toMatchObject({
+      timespanEnd: new Date(updated),
+      text: expect.stringContaining("Авария в Оборище. Очаквано възстановяване на 4 октомври 2026 г., 20:00."),
+      markdownText: expect.stringContaining("**Очаквано възстановяване:** 4 октомври 2026 г., 20:00"),
+    });
+    expect(revisions.collection("events").get("event")).toMatchObject({ timespanEnd: updated });
   });
 
   it("repairs a partial projection before recording an ambiguous scope change", async () => {
@@ -235,10 +267,20 @@ describe("Toplo packaged crawl contract", () => {
 
   it("saves incidents and pressure zones from the same listing", async () => {
     const listing = [
-      { id: "accident", type: 0, name: "Авария" },
-      { id: "repair", type: 1, name: "Ремонт" },
-      { id: "disrupted", type: 2, name: "Част от Младост 1" },
-      { id: "no-heat", type: 3, name: "Част от Младост 2" },
+      { id: "accident", type: 0, name: "Авария", title: "Авария" },
+      { id: "repair", type: 1, name: "Ремонт", title: "Ремонт" },
+      {
+        id: "disrupted",
+        type: 2,
+        name: "Част от Младост 1",
+        title: "Прекъсване в Част от Младост 1",
+      },
+      {
+        id: "no-heat",
+        type: 3,
+        name: "Част от Младост 2",
+        title: "Прекъсване в Част от Младост 2",
+      },
     ];
     fetchListing.mockResolvedValue(new Response(toploHtml(listing)));
 
@@ -254,12 +296,12 @@ describe("Toplo packaged crawl contract", () => {
       ],
     }]);
     expect(store.records.size).toBe(4);
-    for (const { id, name } of listing) {
+    for (const { id, title } of listing) {
       expect(store.client.createOne).toHaveBeenCalledWith(
         "sources",
         expect.objectContaining({
           url: `https://toplo.bg/incidents/${id}`,
-          title: name,
+          title,
           categories: ["heating"],
           processed: false,
         }),
@@ -455,13 +497,13 @@ describe("Toplo packaged crawl contract", () => {
     });
   });
 
-  it("preserves an empty provider name", async () => {
+  it("uses the incident type when the provider omits the area", async () => {
     fetchListing.mockResolvedValue(new Response(toploHtml().replace('"Name":"Ремонт"', '"Name":""')));
 
     await crawl();
 
     expect(store.records.get(documentId)).toMatchObject({
-      title: "",
+      title: "Ремонт",
       message: expect.stringContaining("ул. Тест"),
       markdownText: expect.stringContaining("ул. Тест"),
     });
@@ -532,6 +574,7 @@ describe("Toplo packaged crawl contract", () => {
   });
 
   it("keeps a valid snapshot when every map incident is unusable", async () => {
+    const revisions = enableRevisions();
     const html = toploHtml().replace(JSON.stringify(pointGeometry.features), "[invalid json");
     fetchListing.mockResolvedValue(new Response(html));
 
@@ -540,6 +583,11 @@ describe("Toplo packaged crawl contract", () => {
     expect(store.snapshots[0].count).toBe(1);
     expect(store.client.createOne).not.toHaveBeenCalled();
     expect(fetchListing.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    const state = await revisions.sourceRevisions.findState(sourceItem);
+    expect(state).not.toBeNull();
+    const revision = await revisions.sourceRevisions.findRevision(state!.revisionId);
+    expect(revision?.evidence).toMatchObject({ id: "item-1" });
+    expect(revision?.evidence).not.toHaveProperty("notice");
   });
 
   it("preserves the last observation when the visible list and metadata disagree", async () => {
