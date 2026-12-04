@@ -209,6 +209,30 @@ describe("Toplo packaged crawl contract", () => {
     expect(revisions.collection("events").get("event")?.timespanEnd).toBe(later);
   });
 
+  it("reconciles a newer estimate after an intermediate estimate reaches only the message", async () => {
+    const revisions = enableRevisions();
+    const initial = "2026-10-04T18:00:00.000Z";
+    const intermediate = "2026-11-15T20:00:00.000Z";
+    const latest = "2026-10-04T20:00:00.000Z";
+    showEstimate(initial);
+    await crawl();
+    revisions.attachIngestedMessage(store.records.get(documentId)!);
+
+    vi.setSystemTime(new Date("2026-10-04T09:45:00.000Z"));
+    showEstimate(intermediate);
+    revisions.conflictOnNextEventWrite();
+    await crawl();
+    expect(revisions.collection("messages").get("message")?.timespanEnd).toEqual(new Date(intermediate));
+    expect(revisions.collection("events").get("event")?.timespanEnd).toEqual(new Date(initial));
+
+    vi.setSystemTime(new Date("2026-10-04T10:15:00.000Z"));
+    showEstimate(latest);
+    await crawl();
+    expect((await revisions.sourceRevisions.findState(sourceItem))?.lastOutcome).toBe("applied");
+    expect(revisions.collection("messages").get("message")?.timespanEnd).toEqual(new Date(latest));
+    expect(revisions.collection("events").get("event")?.timespanEnd).toBe(latest);
+  });
+
   it("saves incidents and pressure zones from the same listing", async () => {
     const listing = [
       { id: "accident", type: 0, name: "Авария" },
