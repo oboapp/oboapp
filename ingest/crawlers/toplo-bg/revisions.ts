@@ -46,8 +46,8 @@ async function loadPendingEvidence(db: OboDb, state: SourceRevisionState): Promi
 }
 
 function estimateHistory(incidents: readonly SourceIncident[]) {
-  const estimates: string[] = [];
-  let latestSupported: { index: number; reportedStart: string } | undefined;
+  const previousEstimates: string[] = [];
+  let latestSupported: { index: number; reportedStart: string; estimatedEnd: string } | undefined;
   let reviewReason: string | undefined;
   for (let index = 1; index < incidents.length; index += 1) {
     const decision = classifyToploRevision(incidents[index - 1], incidents[index]);
@@ -58,13 +58,14 @@ function estimateHistory(incidents: readonly SourceIncident[]) {
     if (decision.kind !== "estimate-only") {
       continue;
     }
-    if (estimates.length === 0) {
-      estimates.push(decision.previousEstimatedEnd);
-    }
-    estimates.push(decision.estimatedEnd);
-    latestSupported = { index, reportedStart: decision.reportedStart };
+    previousEstimates.push(latestSupported?.estimatedEnd ?? decision.previousEstimatedEnd);
+    latestSupported = {
+      index,
+      reportedStart: decision.reportedStart,
+      estimatedEnd: decision.estimatedEnd,
+    };
   }
-  return { estimates, latestSupported, reviewReason };
+  return { previousEstimates, latestSupported, reviewReason };
 }
 
 async function recordReview(
@@ -97,7 +98,7 @@ async function reconcileRevision(db: OboDb, state: SourceRevisionState): Promise
   const incidents = revisions.map((revision) => {
     return SourceIncidentSchema.parse(revision.evidence);
   });
-  const { estimates, latestSupported, reviewReason } = estimateHistory(incidents);
+  const { previousEstimates, latestSupported, reviewReason } = estimateHistory(incidents);
   if (!latestSupported) {
     await recordReview(db, state, reviewReason ?? "no supported estimate transition");
     return;
@@ -115,11 +116,11 @@ async function reconcileRevision(db: OboDb, state: SourceRevisionState): Promise
     identifier: state.identifier,
     observedAt: projected.observedAt,
     reportedStart: latestSupported.reportedStart,
-    previousEstimatedEnd: estimates[0],
-    estimatedEnd: estimates[estimates.length - 1],
+    previousEstimatedEnd: previousEstimates[0],
+    estimatedEnd: latestSupported.estimatedEnd,
     name: latest.name,
     addresses: latest.addresses,
-    intermediateEstimatedEnds: estimates.slice(1, -1),
+    intermediateEstimatedEnds: previousEstimates.slice(1),
   });
   if (outcome === "retry") {
     return;

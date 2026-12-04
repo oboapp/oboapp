@@ -59,7 +59,7 @@ function pendingScope(sourceType: string, locality: string): string {
 function readString(data: Record<string, unknown>, field: string): string {
   const value = data[field];
   if (typeof value !== "string") {
-    throw new Error(`Invalid stored source revision field: ${field}`);
+    throw new TypeError(`Invalid stored source revision field: ${field}`);
   }
   return value;
 }
@@ -115,6 +115,18 @@ function publicState(stored: StoredState): SourceRevisionState {
   };
 }
 
+function acceptanceForRecordedObservation(
+  state: StoredState,
+  observedAt: string,
+  fingerprint: string,
+): SourceRevisionAcceptance {
+  const sameObservation = observedAt === state.observedAt && fingerprint === state.fingerprint;
+  return {
+    status: sameObservation ? "unchanged" : "stale",
+    state: publicState(state),
+  };
+}
+
 export class SourceRevisionsRepository {
   constructor(private readonly db: DbClient) {}
 
@@ -167,16 +179,11 @@ export class SourceRevisionsRepository {
     for (;;) {
       const current = await this.findStoredState(key);
       if (current && observedAt <= current.observedAt) {
-        const sameObservation = observedAt === current.observedAt
-          && fingerprint === current.fingerprint;
-        return {
-          status: sameObservation ? "unchanged" : "stale",
-          state: publicState(current),
-        };
+        return acceptanceForRecordedObservation(current, observedAt, fingerprint);
       }
 
       const token = randomUUID();
-      if (current && current.fingerprint === fingerprint) {
+      if (current?.fingerprint === fingerprint) {
         const updated = await updateState(key, current.token, { observedAt, token });
         if (updated) {
           return {
@@ -237,7 +244,7 @@ export class SourceRevisionsRepository {
 
     for (;;) {
       const current = await this.findStoredState(key);
-      if (!current || current.revisionId !== expectedRevisionId) {
+      if (current?.revisionId !== expectedRevisionId) {
         return false;
       }
       if (current.processedRevisionId === expectedRevisionId) {
