@@ -168,6 +168,144 @@ describe("AI service schema validation", () => {
   });
 });
 
+describe("extractLocations() source identifiers", () => {
+  const callGeminiApi = vi.fn();
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.stubEnv("GOOGLE_AI_MODEL", "test-model");
+    vi.stubEnv("MOCK_GEMINI_API", "false");
+    vi.doMock("./ai-client", () => ({ callGeminiApi }));
+  });
+
+  afterEach(() => {
+    callGeminiApi.mockReset();
+    vi.doUnmock("./ai-client");
+    vi.unstubAllEnvs();
+  });
+
+  it.each([
+    ["87 училища в София откликнаха на инициативата.", "school", "87"],
+    ["В проекта участват 87 детски градини.", "kindergarten", "87"],
+    ["Пързалката е срещу СУ „Св. Климент Охридски“.", "school", "93"],
+  ])("rejects a numbered facility absent from %s", async (input, type, number) => {
+    callGeminiApi.mockResolvedValue(
+      JSON.stringify({
+        educationalFacilities: [{ type, number }],
+      }),
+    );
+    const { extractLocations } = await import("./ai-service");
+
+    await expect(extractLocations(input)).resolves.toMatchObject({
+      educationalFacilities: [],
+    });
+  });
+
+  it.each([
+    ["37. Средно училище", "school", "37"],
+    ["37-мо основно училище", "school", "37"],
+    ["ДГ №045", "kindergarten", "45"],
+    ["ДГ №045", "kindergarten", "045"],
+  ])("keeps the explicit numbered facility in %s", async (input, type, number) => {
+    const educationalFacilities = [{ type, number }];
+    callGeminiApi.mockResolvedValue(JSON.stringify({ educationalFacilities }));
+    const { extractLocations } = await import("./ai-service");
+
+    await expect(extractLocations(input)).resolves.toMatchObject({
+      educationalFacilities,
+    });
+  });
+
+  it.each([
+    "Две въжени линии с обща дължина 9,5 км и седем станции преминават през 128 имота.",
+    "Строеж в УПИ V-123, непълен идентификатор 68134.501, маскиран 68134.XXXX.XXXX.",
+    "Сграда и самостоятелен обект с идентификатори 68134.501.123.1 и 68134.501.123.1.2.",
+  ])("constrains and discards unsupported parcels in %s", async (input) => {
+    callGeminiApi.mockResolvedValue(
+      JSON.stringify({
+        cadastralProperties: [{ identifier: "68134.501.123", timespans: [] }],
+        pins: [{ address: "парк Витоша", timespans: [] }],
+      }),
+    );
+    const { extractLocations } = await import("./ai-service");
+
+    await expect(extractLocations(input)).resolves.toMatchObject({
+      cadastralProperties: [],
+      pins: [{ address: "парк Витоша", timespans: [] }],
+    });
+    expect(callGeminiApi).toHaveBeenCalledWith(
+      expect.objectContaining({
+        responseSchema: expect.objectContaining({
+          properties: expect.objectContaining({
+            cadastralProperties: expect.objectContaining({ maxItems: 0 }),
+          }),
+        }),
+      }),
+      undefined,
+    );
+  });
+
+  it("preserves supported identifiers and locations in a mixed response", async () => {
+    const numberedFacilities = [
+      { type: "school", number: "6" },
+      { type: "school", number: "93" },
+      { type: "kindergarten", number: "45" },
+      { type: "kindergarten", number: "133" },
+    ];
+    const parcel = {
+      identifier: "68134.501.123",
+      timespans: [{ start: "01.01.2026 08:00", end: "01.01.2026 12:00" }],
+    };
+    const pins = [{ address: "ул. Оборище 15", timespans: [] }];
+    callGeminiApi.mockResolvedValue(
+      JSON.stringify({
+        educationalFacilities: [
+          ...numberedFacilities,
+          { type: "school", number: "45" },
+          { type: "school", number: 87 },
+        ],
+        cadastralProperties: [
+          parcel,
+          { ...parcel, identifier: "68134.501.12" },
+          { ...parcel, identifier: "68134.XXXX.XXXX" },
+          { ...parcel, identifier: "68134.501.124" },
+        ],
+        pins,
+      }),
+    );
+    const { extractLocations } = await import("./ai-service");
+    const input =
+      "Ремонт при 6. ОУ, 93 СУ, ДГ №45 и 133-та детска градина. Работи в ПИ с идентификатор 68134.501.123.";
+
+    await expect(extractLocations(input)).resolves.toMatchObject({
+      educationalFacilities: numberedFacilities,
+      cadastralProperties: [parcel],
+      pins,
+    });
+    const [{ responseSchema }] = callGeminiApi.mock.calls[0];
+    expect(responseSchema.properties.cadastralProperties).not.toHaveProperty(
+      "maxItems",
+    );
+  });
+
+  it("checks only the text actually sent to extraction", async () => {
+    callGeminiApi.mockResolvedValue(
+      JSON.stringify({
+        educationalFacilities: [{ type: "school", number: "93" }],
+        cadastralProperties: [{ identifier: "68134.501.123", timespans: [] }],
+      }),
+    );
+    const { extractLocations } = await import("./ai-service");
+    const input = `${"дълъг текст ".repeat(3_000)}93 СУ и ПИ 68134.501.123`;
+
+    await expect(extractLocations(input)).resolves.toMatchObject({
+      educationalFacilities: [],
+      cadastralProperties: [],
+    });
+    expect(callGeminiApi.mock.calls[0][0].contents).not.toContain("68134.501.123");
+  });
+});
+
 describe("summarize()", () => {
   beforeEach(() => {
     vi.resetModules();
