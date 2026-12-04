@@ -77,15 +77,57 @@ tests:
         value: "file://assertions.ts:assertRelevant"
 
   # Two messages — should split into exactly 2
-  - vars:
+  - description: "Independent street closures keep their own locations and details"
+    vars:
       input: "file://../../__mocks__/fixtures/sources/two-messages-simple.md"
+      currentDate: "2025-12-15T10:00:00+02:00"
     assert:
       - type: javascript
-        value: "file://assertions.ts:assertRelevant"
-      - type: javascript
-        value: "file://assertions.ts:assertMessageCount"
+        value: "file://assertions.ts:assertRelevantMessageGroups"
         config:
-          value: 2
+          value:
+            - ["Искър", "Париж", "48 часа"]
+            - ["Васил Априлов", "Велико Търново"]
+
+  - description: "Heating repairs, compensation, and dormitory power context stay together"
+    vars:
+      input: "file://../../__mocks__/fixtures/sources/sofia-heating-crisis-bulletin.md"
+      currentDate: "2026-11-30T19:23:00+02:00"
+      sourceType: "sofia-bg"
+      sourceUrl: "https://www.sofia.bg/bg/web/guest/w/8205651"
+    assert:
+      - type: javascript
+        value: "file://assertions.ts:assertRelevantMessageGroups"
+        config:
+          value:
+            - - "50"
+              - "Студентски град"
+              - "средата на януари"
+              - "фактури"
+              - "втората седмица на декември"
+              - "ЕРМ Запад"
+              - "общежития"
+              - "договорената мощност"
+
+  - description: "District clearing and transport status stay with the city-wide snowfall update"
+    vars:
+      input: "file://../../__mocks__/fixtures/sources/sofia-winter-conditions-bulletin.md"
+      currentDate: "2026-11-30T17:00:00+02:00"
+      sourceType: "inspectorat-so-org"
+      sourceUrl: "https://inspectorat-so.org/%D0%BD%D0%BE%D0%B2%D0%B8%D0%BD%D0%B8/?newsid=informacia-za-zimnata-obstanovka-v-sofia-k-m-17-00-casa-na-30-11-2026-g"
+    assert:
+      - type: javascript
+        value: "file://assertions.ts:assertRelevantMessageGroups"
+        config:
+          value:
+            - - "17:00"
+              - "101"
+              - "Овча купел"
+              - "Драгалевци"
+              - "Алеко"
+              - "Бояна"
+              - "Златни мостове"
+              - "градския транспорт"
 
   # Insufficient content — may be irrelevant or produce minimal output
   - vars:
