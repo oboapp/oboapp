@@ -7,7 +7,7 @@ const SCHOOL_NAME =
   String.raw`(?:(?:(?:средно(?:\s+общообразователно)?|основно|начално|обединено)\s+)?училище|(?:професионална|профилирана|езикова|математическа|природо[-‑–]математическа)\s+гимназия)`;
 
 function numberedFacilityPattern(abbreviations: string, name: string): RegExp {
-  const facilityType = String.raw`(?:${abbreviations}|${name})`;
+  const facilityType = `(?:${abbreviations}|${name})`;
   const numberFirst = String.raw`(?:№\s*)?(\d+)(?:\.|[-‑–](?:ви|ри|ти|ми|та|то|мо|ро|во|те))?\s*${facilityType}(?![\p{L}\p{N}])`;
   const typeFirst = String.raw`(?:(?:${abbreviations})(?:\s*№\s*|\s+)|${name}\s*№\s*)(\d+)(?![\p{L}\p{N}]|\.\d)`;
 
