@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { metadata } from "@oboapp/source-toplo-bg/metadata";
 import { createSourceStore, contractDate } from "@/__mocks__/source-contract";
 import { pointGeometry, toploHtml } from "@/__mocks__/source-contract-fixtures";
+import { prepareSourceNotificationDelivery } from "@/__mocks__/source-notification-delivery";
 import { crawl } from "@/crawlers/toplo-bg/index";
 import { getDb } from "@/lib/db";
 import { ingest } from "./from-sources";
@@ -15,6 +16,10 @@ vi.mock("@/geocoding/shared/boundary-utils", () => ({
   isWithinBoundaries: () => true,
 }));
 vi.mock("./index", () => ({ messageIngest: vi.fn() }));
+vi.mock("@/lib/embeddings", () => ({ generateEmbedding: vi.fn().mockResolvedValue([1]) }));
+vi.mock("@/event-matching", () => ({
+  processEventMatching: vi.fn().mockResolvedValue({ eventId: "event-1", action: "created", confidence: 1 }),
+}));
 vi.mock("dotenv", () => ({ default: { config: vi.fn() } }));
 vi.mock("@/lib/logger", () => ({
   logger: { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() },
@@ -23,7 +28,8 @@ vi.mock("@/lib/logger", () => ({
 const identifier = "https://toplo.bg/incidents/item-1";
 const itemId = "cbf67133fb60fcb862ec54ff677afd05";
 const legacyId = "aHR0cHM6Ly90b3Bsby5iZy9pbmNpZGVudHMvaXRlbS0x";
-const expectedMessage = "Ремонт\n\n4 октомври 2026 г. в 08:00\nул. Тест";
+const expectedMessage = "Ремонт.\n\nНачало: 4 октомври 2026 г., 08:00\nул. Тест";
+const expectedMarkdown = "**Ремонт**\n\n**Начало:** 4 октомври 2026 г., 08:00\n\nул. Тест";
 const geometryJson = '{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{"type":"Point","coordinates":[23.32,42.7]},"properties":{}}]}';
 
 let store: ReturnType<typeof createSourceStore>;
@@ -82,7 +88,7 @@ describe("Toplo package handoff", () => {
       locality: "bg.sofia",
       title: "Ремонт",
       message: expectedMessage,
-      markdownText: expectedMessage,
+      markdownText: expectedMarkdown,
       datePublished: "2026-10-04T08:00:00.000Z",
       deepLinkUrl: "",
       geoJson: geometryJson,
@@ -105,7 +111,7 @@ describe("Toplo package handoff", () => {
       boundaryFilter: undefined,
       crawledAt: contractDate,
       datePublished: "2026-10-04T08:00:00.000Z",
-      markdownText: expectedMessage,
+      markdownText: expectedMarkdown,
       categories: ["heating"],
       isRelevant: true,
       timespanStart: new Date("2026-10-04T08:00:00.000Z"),
@@ -127,6 +133,37 @@ describe("Toplo package handoff", () => {
       expect(url).toBe("https://toplo.bg/accidents-and-maintenance");
       expect(options?.signal?.aborted).toBe(true);
     }
+  });
+
+  it("includes the affected area and restoration time in the push preview", async () => {
+    const realPipeline = await vi.importActual<typeof import("./index")>("./index");
+    vi.mocked(messageIngest).mockImplementationOnce(realPipeline.messageIngest);
+    const { messages, deliver, send } = prepareSourceNotificationDelivery(store);
+    listing = toploHtml(["item-1"], "2026-07-11T14:05:00.000Z")
+      .replace('"Name":"Ремонт"', '"Name":"Оборище"')
+      .replace('"Type":1', '"Type":0')
+      .replace('"UntilDate":null', '"UntilDate":"2026-07-13T14:05:00.000Z"');
+    await crawl();
+    expect(await ingest({ sourceType: "toplo-bg" })).toMatchObject({ total: 1, ingested: 1, failed: 0 });
+
+    expect(messages.size).toBe(1);
+    const [messageId] = messages.keys();
+    expect(messages.get(messageId)).toMatchObject({
+      text: expect.stringContaining("Авария в Оборище."),
+      markdownText: expect.stringContaining("**Очаквано възстановяване:** 13 юли 2026 г., 14:05"),
+      sourceDocumentId: itemId,
+      aiProcessed: false,
+      finalizedAt: contractDate,
+    });
+    await deliver(messageId);
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      token: "test-token",
+      data: expect.objectContaining({
+        messageId,
+        body: expect.stringContaining("Авария в Оборище. Очаквано възстановяване на 13 юли 2026 г., 14:05."),
+      }),
+    }));
   });
 
   it.each([

@@ -42,7 +42,8 @@ The integration tests cover these provider contracts.
 | Krasna Polyana | Current WordPress notices use their public links. The July 2026 cutover keeps earlier Joomla records under their original identifiers. |
 | Sensor.Community | The adapter supplies locality bounds and a read-only window of stored sensor readings. The package calculates air-quality alerts. Obo persists the historical grid-cell identifiers and native GeoJSON. |
 
-Toplo illustrates synthetic identifiers: raw-record URLs identify incidents, while empty public detail links prevent navigation to invented detail pages. Its restricted compatibility profile preserves historical empty titles and malformed publication-date strings while validating content and geometry. Its preview validates candidates without database initialization; preview counts describe items that would be saved.
+Toplo uses the published [`@oboapp/source-toplo-bg@0.2.1`](https://github.com/oboapp/sources/releases/tag/source-toplo-bg-v0.2.1).
+New notifications lead with the incident type, affected area and available restoration time. The Markdown details list dates and addresses. Raw-record URLs identify incidents, and public detail links are empty because the provider publishes a single listing page. The adapter's compatibility profile preserves historical empty titles and malformed publication dates while validating content and geometry. Its preview validates candidates without database access and counts items that would be saved.
 
 NIMH uses `@oboapp/source-nimh-severe-weather@0.1.1` with SDK 0.2.0. Chromium
 waits for `domcontentloaded` before reading the server-rendered warning text and
