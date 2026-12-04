@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { InternalMessage } from "@/lib/types";
 import MessageDetailView from "./MessageDetailView";
 
@@ -114,6 +115,35 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe("MessageDetailView estimate history", () => {
+  it("loads the revision table for the selected Toplo message", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({
+      history: {
+        entries: [
+          { observedAt: "2026-09-29T11:00:00.000Z", estimatedEnd: "2026-09-30T16:00:00.000Z" },
+          { observedAt: "2026-09-29T10:00:00.000Z", estimatedEnd: "2026-09-30T14:00:00.000Z" },
+        ],
+        hasMore: false,
+      },
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const queryClient = new QueryClient();
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MessageDetailView
+          message={{ ...baseMessage, id: "aB3xYz12", source: "toplo-bg" }}
+          onClose={vi.fn()}
+        />
+      </QueryClientProvider>,
+    );
+
+    const table = await screen.findByRole("table", { name: "История на прогнозата" });
+    expect(within(table).getAllByRole("row")).toHaveLength(3);
+    expect(fetchMock).toHaveBeenCalledWith("/api/messages/revisions?id=aB3xYz12", expect.anything());
+  });
 });
 
 describe("MessageDetailView AI notice", () => {
