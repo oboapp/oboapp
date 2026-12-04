@@ -9,7 +9,7 @@ const entries = [
 ];
 
 describe("RevisionHistory", () => {
-  it("displays every observation newest first in Sofia local time", () => {
+  it("shows observations newest first in Sofia and estimates on the provider clock", () => {
     render(<RevisionHistory history={{ entries, hasMore: false }} />);
 
     const table = screen.getByRole("table", { name: "История на прогнозата" });
@@ -20,11 +20,27 @@ describe("RevisionHistory", () => {
     expect(rows).toHaveLength(3);
     const currentCells = within(rows[0]).getAllByRole("cell");
     expect(currentCells[0]).toHaveTextContent(/04\.12\.2026.*00:30/);
-    expect(currentCells[1]).toHaveTextContent("18:00");
-    expect(currentCells[1].querySelector("time")).toHaveAttribute("datetime", entries[0].estimatedEnd);
-    expect(within(rows[1]).getAllByRole("cell")[1]).toHaveTextContent("20:00");
-    expect(within(rows[2]).getAllByRole("cell")[1]).toHaveTextContent("18:00");
+    expect(currentCells[0].querySelector("time")).toHaveAttribute("datetime", entries[0].observedAt);
+    expect(currentCells[1]).toHaveTextContent("16:00");
+    expect(currentCells[1].querySelector("time")).toHaveAttribute("datetime", "2026-12-04T16:00:00");
+    expect(within(rows[1]).getAllByRole("cell")[1]).toHaveTextContent("18:00");
+    expect(within(rows[2]).getAllByRole("cell")[1]).toHaveTextContent("16:00");
     expect(screen.queryByText(/Показани са последните/)).not.toBeInTheDocument();
+  });
+
+  it("applies Sofia daylight saving time only to the observation", () => {
+    render(<RevisionHistory history={{
+      entries: [
+        { observedAt: "2026-07-07T10:15:00.000Z", estimatedEnd: "2026-07-07T14:05:00.000Z" },
+        { observedAt: "2026-07-07T09:30:00.000Z", estimatedEnd: "2026-07-07T13:35:00.000Z" },
+      ],
+      hasMore: false,
+    }} />);
+
+    const table = screen.getByRole("table", { name: "История на прогнозата" });
+    const currentCells = within(within(table).getAllByRole("row")[1]).getAllByRole("cell");
+    expect(currentCells[0]).toHaveTextContent("13:15");
+    expect(currentCells[1]).toHaveTextContent("14:05");
   });
 
   it("omits the table when no estimate change is available", () => {

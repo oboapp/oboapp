@@ -1,13 +1,23 @@
 import type { MessageRevisionHistory } from "@/lib/message-revision-history";
 
-const dateTimeFormatter = new Intl.DateTimeFormat("bg-BG", {
-  timeZone: "Europe/Sofia",
+const dateTimeOptions: Intl.DateTimeFormatOptions = {
   day: "2-digit",
   month: "2-digit",
   year: "numeric",
   hour: "2-digit",
   minute: "2-digit",
   hourCycle: "h23",
+};
+
+const observationFormatter = new Intl.DateTimeFormat("bg-BG", {
+  ...dateTimeOptions,
+  timeZone: "Europe/Sofia",
+});
+
+// Toplo estimates encode the provider's local clock with a trailing Z.
+const estimateFormatter = new Intl.DateTimeFormat("bg-BG", {
+  ...dateTimeOptions,
+  timeZone: "UTC",
 });
 
 interface RevisionHistoryProps {
@@ -40,12 +50,12 @@ export default function RevisionHistory({ history }: RevisionHistoryProps) {
             <tr key={observedAt}>
               <td className="border-t border-neutral-border px-3 py-2 align-top">
                 <time dateTime={observedAt}>
-                  {dateTimeFormatter.format(new Date(observedAt))}
+                  {observationFormatter.format(new Date(observedAt))}
                 </time>
               </td>
               <td className="border-t border-neutral-border px-3 py-2 align-top">
-                <time dateTime={estimatedEnd}>
-                  {dateTimeFormatter.format(new Date(estimatedEnd))}
+                <time dateTime={estimatedEnd.replace(/Z$/, "")}>
+                  {estimateFormatter.format(new Date(estimatedEnd))}
                 </time>
               </td>
             </tr>
