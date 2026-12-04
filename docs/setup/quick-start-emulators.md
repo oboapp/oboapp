@@ -5,7 +5,7 @@ Run oboapp locally with Firebase Emulators and mock AI and geocoding services.
 ## Prerequisites
 
 - Docker and Docker Compose
-- Node.js 20+
+- Node.js 24 LTS
 
 ## Setup (5 minutes)
 

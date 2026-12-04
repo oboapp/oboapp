@@ -2,7 +2,7 @@ version: "3.8"
 
 services:
   firebase-emulators:
-    image: node:20
+    image: node:24
     working_dir: /app
     volumes:
       - ./ingest:/app

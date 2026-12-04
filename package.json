@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "packageManager": "pnpm@10.11.0",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "build:shared": "pnpm --filter @oboapp/shared build",
     "build:db": "pnpm --filter @oboapp/db build",
@@ -19,7 +22,7 @@
     "@commitlint/cli": "^19.8.1",
     "@commitlint/config-conventional": "^19.8.1",
     "@sentry/cli": "^3.8.2",
-    "@types/node": "^20",
+    "@types/node": "24.19.4",
     "eslint": "^9.18.0",
     "eslint-plugin-sonarjs": "^4.2.3",
     "eslint-plugin-unicorn": "^62.0.0",

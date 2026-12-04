@@ -1,5 +1,5 @@
 # Multi-stage build for minimal image size
-FROM node:20-slim AS build-inputs
+FROM node:24-slim AS build-inputs
 
 # Install pnpm
 RUN corepack enable && corepack prepare pnpm@10.11.0 --activate
@@ -13,7 +13,7 @@ COPY ingest/scripts/prepare-build-workspace.mjs ./ingest/scripts/
 RUN --mount=type=bind,source=.,target=/source \
     node ingest/scripts/prepare-build-workspace.mjs /source /app/build-workspace
 
-FROM node:20-slim AS builder
+FROM node:24-slim AS builder
 
 RUN corepack enable && corepack prepare pnpm@10.11.0 --activate
 
@@ -56,7 +56,7 @@ RUN node dist/scripts/prepare-production-workspace.js /app/production-workspace
 WORKDIR /app
 
 # Production stage
-FROM node:20-slim
+FROM node:24-slim
 
 # Prepare pnpm where the runtime user can reuse it without a download.
 ENV COREPACK_HOME=/home/node/.cache/node/corepack
