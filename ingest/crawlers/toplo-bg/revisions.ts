@@ -1,26 +1,64 @@
 import type { OboDb, SourceRevision, SourceRevisionState } from "@oboapp/db";
+import type { SourceContent } from "@oboapp/source-sdk";
 import { SourceIncidentSchema, type SourceIncident } from "@oboapp/shared";
 import { metadata } from "@oboapp/source-toplo-bg/metadata";
+import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { classifyToploRevision, fingerprintToploIncident } from "./revision-policy";
-import { projectToploEstimate } from "./revision-projection";
+import { projectToploEstimate, type ToploRecordedNotice } from "./revision-projection";
+
+const noticeSchema = z.object({
+  observedAt: z.iso.datetime(),
+  estimatedEnd: z.iso.datetime(),
+  title: z.string().min(1),
+  message: z.string().min(1),
+  markdownText: z.string().min(1),
+});
+
+function readNotice(value: unknown): ToploRecordedNotice | undefined {
+  const parsed = noticeSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+async function captureNotice(
+  fetchContent: (identifier: string) => Promise<SourceContent | null>,
+  identifier: string,
+  observedAt: string,
+  estimatedEnd: string | null,
+): Promise<ToploRecordedNotice | undefined> {
+  if (!estimatedEnd) {
+    return undefined;
+  }
+  try {
+    const observedEstimate = new Date(estimatedEnd).toISOString();
+    const content = await fetchContent(identifier);
+    if (content?.timespanEnd === observedEstimate) {
+      return readNotice({ ...content, observedAt, estimatedEnd: observedEstimate });
+    }
+  } catch (error) {
+    logger.warn("Could not capture rendered Toplo notice", { identifier, observedAt, error });
+  }
+  return undefined;
+}
 
 export async function captureToploRevisions(
   db: OboDb,
   locality: string,
   observedAt: string,
   incidents: readonly SourceIncident[],
+  fetchContent: (identifier: string) => Promise<SourceContent | null>,
 ): Promise<void> {
   for (const incident of incidents) {
     const identifier = `https://toplo.bg/incidents/${incident.id}`;
     try {
+      const notice = await captureNotice(fetchContent, identifier, observedAt, incident.estimatedEnd);
       await db.sourceRevisions.acceptObservation({
         sourceType: metadata.id,
         locality,
         identifier,
         observedAt,
         fingerprint: fingerprintToploIncident(incident),
-        evidence: incident,
+        evidence: notice ? { ...incident, notice } : incident,
       });
     } catch (error) {
       logger.warn("Toplo revision capture failed", { identifier, observedAt, error });
@@ -111,6 +149,10 @@ async function reconcileRevision(db: OboDb, state: SourceRevisionState): Promise
   // recording a newer unsupported change for review.
   const latest = incidents[latestSupported.index];
   const projected = revisions[latestSupported.index];
+  const notices = revisions.slice(0, latestSupported.index + 1).flatMap((revision) => {
+    const notice = readNotice(revision.evidence.notice);
+    return notice?.observedAt === revision.observedAt ? [notice] : [];
+  });
   const outcome = await projectToploEstimate(db, {
     locality: state.locality,
     identifier: state.identifier,
@@ -121,6 +163,7 @@ async function reconcileRevision(db: OboDb, state: SourceRevisionState): Promise
     name: latest.name,
     addresses: latest.addresses,
     intermediateEstimatedEnds: previousEstimates.slice(1),
+    notices,
   });
   if (outcome === "retry") {
     return;
