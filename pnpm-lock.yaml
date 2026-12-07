@@ -225,8 +225,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@oboapp/source-sredec-sofia-org':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.1.1
+        version: 0.1.1
       '@oboapp/source-studentski-bg':
         specifier: 0.1.0
         version: 0.1.0
@@ -2921,8 +2921,8 @@ packages:
     resolution: {integrity: sha512-BNKxX8xNPMcH3azEs4tQUd37900wLTW+iLRSEwnv46Ns1EaLlx7IKWv/OhFRvua6Q0y3QYxqR5oQSMoB6Ajm/g==}
     engines: {node: '>=20.3.0'}
 
-  '@oboapp/source-sredec-sofia-org@0.1.0':
-    resolution: {integrity: sha512-FvmGkobqgEGTBl3mJKr2SS5UGk+eZgPAihOaoRXWfviYFm43cIMFzf03tlsRtwP9+zpeA2jLEaPpYv4haf/kBw==}
+  '@oboapp/source-sredec-sofia-org@0.1.1':
+    resolution: {integrity: sha512-hqGkEVvOVif1FchVewOEF8Hut5dyRNMjMOu7KwAQ31OrpA26D14SuA3BmOoWhWUFhAWtb0dnauHZhdPzV/6N2w==}
     engines: {node: '>=20.3'}
 
   '@oboapp/source-studentski-bg@0.1.0':
@@ -13494,10 +13494,11 @@ snapshots:
     dependencies:
       '@oboapp/source-sdk': 0.1.1
 
-  '@oboapp/source-sredec-sofia-org@0.1.0':
+  '@oboapp/source-sredec-sofia-org@0.1.1':
     dependencies:
       '@oboapp/source-sdk': 0.1.1
-      '@oboapp/source-web-utils': 0.1.0
+      '@oboapp/source-web-utils': 0.5.0
+      html-entities: 2.6.0
 
   '@oboapp/source-studentski-bg@0.1.0':
     dependencies:

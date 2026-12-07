@@ -105,6 +105,16 @@ describe.each(cases)("$sourceType published package handoff", ({
   message,
 }) => {
   const identifier = `https://${hostname}/Test%2fPost/?x=1&y=2`;
+  const discoveryCases = [
+    { discovery: "RSS", useApi: false, datePublished: "2026-10-01T08:00:00.000Z" },
+  ];
+  if (sourceType === "sredec-sofia-org") {
+    discoveryCases.push({
+      discovery: "the WordPress posts API after RSS HTTP 415",
+      useApi: true,
+      datePublished: "2026-10-01T06:00:00.000Z",
+    });
+  }
 
   beforeEach(() => {
     vi.spyOn(chromium, "launch").mockResolvedValue(browser.instance);
@@ -129,15 +139,45 @@ describe.each(cases)("$sourceType published package handoff", ({
     await Promise.all([completion, vi.runAllTimersAsync()]);
   }
 
-  it("preserves literal identity and complete content through ingestion and repeat scans", async () => {
+  it.each(discoveryCases)("preserves literal identity and complete content from $discovery through ingestion and repeat scans", async ({ useApi, datePublished }) => {
+    const feedUrl = new URL("https://sredec-sofia.org/category/публикации/полезна-информация/feed/");
+    const postsPath = "/wp-json/wp/v2/posts";
+    if (useApi) {
+      fetchFeed.mockImplementation(async (input) => {
+        const requestUrl = new URL(String(input));
+        if (requestUrl.href === feedUrl.href) {
+          return new Response("Unsupported Media Type", { status: 415 });
+        }
+        if (requestUrl.origin === feedUrl.origin && requestUrl.pathname === postsPath
+          && requestUrl.searchParams.get("categories[terms]") === "87"
+          && requestUrl.searchParams.get("categories[include_children]") === "true") {
+          return Response.json([{
+            link: identifier,
+            title: { rendered: "API title" },
+            date_gmt: "2026-10-01T06:00:00",
+          }], { headers: { "X-WP-TotalPages": "1" } });
+        }
+        if (requestUrl.origin === feedUrl.origin && requestUrl.pathname.endsWith("/feed/")) {
+          return new Response("<rss><channel></channel></rss>");
+        }
+        return new Response("Unexpected discovery endpoint", { status: 404 });
+      });
+    }
+
     await scan();
 
+    if (useApi) {
+      expect(fetchFeed.mock.calls.slice(0, 2).map(([input]) => new URL(String(input)).pathname)).toEqual([
+        feedUrl.pathname,
+        postsPath,
+      ]);
+    }
     expect(store.records.get(itemId)).toEqual({
       url: identifier,
       sourceType,
       locality: "bg.sofia",
       title: "Page title",
-      datePublished: "2026-10-01T08:00:00.000Z",
+      datePublished,
       message,
       processed: false,
       crawledAt: expect.any(Date),
@@ -152,7 +192,7 @@ describe.each(cases)("$sourceType published package handoff", ({
       sourceDocumentId: itemId,
       sourceUrl: identifier,
       locality: "bg.sofia",
-      datePublished: "2026-10-01T08:00:00.000Z",
+      datePublished,
     }));
 
     // Completion belongs to the downstream pipeline, where this handoff test stops.
