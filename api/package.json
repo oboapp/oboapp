@@ -19,7 +19,7 @@
     "@oboapp/db": "workspace:*",
     "@oboapp/shared": "workspace:*",
     "@sentry/node": "^10.48.0",
-    "@turf/center": "^7.3.1",
+    "@turf/center": "^7.5.1",
     "@turf/helpers": "^7.3.4",
     "@turf/turf": "^7.3.1",
     "firebase-admin": "^13.6.0",
