@@ -19,7 +19,7 @@
     "apm:install": "apm install --force --verbose"
   },
   "devDependencies": {
-    "@commitlint/cli": "^21.2.4",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.2.4",
     "@sentry/cli": "^3.8.2",
     "@types/node": "24.19.4",
